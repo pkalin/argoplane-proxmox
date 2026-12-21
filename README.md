@@ -82,6 +82,18 @@ The UI imports `@argoplane/shared`, which ArgoPlane has not published to npm. A 
 
 Images are built by `.github/workflows/release.yml` on a `v*` tag and pushed to `ghcr.io/pkalin/argoplane-proxmox-backend` and `ghcr.io/pkalin/argoplane-proxmox-ui`.
 
+## Verify the images
+
+Each image has an SPDX SBOM and SLSA provenance attached, and its digest is signed with cosign using the release workflow's GitHub identity (there is no key to distribute).
+
+```bash
+IMAGE=ghcr.io/pkalin/argoplane-proxmox-backend:0.1.0
+cosign verify "$IMAGE" \
+  --certificate-identity https://github.com/pkalin/argoplane-proxmox/.github/workflows/release.yml@refs/tags/v0.1.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+docker buildx imagetools inspect "$IMAGE" --format '{{ json .SBOM }}'
+```
+
 ## Not supported
 
 Actions on the VM (start, stop, console).
