@@ -14,19 +14,33 @@ This started as [natrontech/argoplane#139](https://github.com/natrontech/argopla
 
 You need an ArgoPlane chart newer than 1.8.0: support for external extensions ([#140](https://github.com/natrontech/argoplane/pull/140)) was merged after that release. With an older chart, deploy the backend and the init container with your own manifests.
 
-Build or pull two images, then add one entry under `extensions` in the ArgoPlane chart values. `examples/values.yaml` is a complete block. Create the token Secret first:
+1. Create the token Secret (see [The Proxmox token](#the-proxmox-token)) and, unless the Proxmox certificate comes from a public CA, a ConfigMap with the CA:
 
-```bash
-kubectl -n argocd create secret generic argoplane-proxmox-token \
-  --from-literal=token-id='argoplane@pve!argoplane' \
-  --from-literal=token-secret='<secret>'
-```
+   ```bash
+   kubectl -n argocd create secret generic argoplane-proxmox-token \
+     --from-literal=token-id='argoplane@pve!argoplane' \
+     --from-literal=token-secret='<secret>'
+   kubectl -n argocd create configmap argoplane-proxmox-ca --from-file=ca.crt=pve-root-ca.pem
+   ```
 
-The chart then deploys the backend like a built-in one and lists a UI init container in the `argoplane-ui-init-containers` ConfigMap. Add that init container to `server.initContainers` of the argo-cd chart, as the ArgoPlane docs describe for its own extensions.
+2. Add the `extensions.proxmox` block from [`examples/values.yaml`](examples/values.yaml) to your ArgoPlane chart values, set `PROXMOX_URL`, and upgrade the release. The chart deploys the backend like a built-in one.
 
-The backend has to run on the Cluster API management cluster, because it reads `infrastructure.cluster.x-k8s.io/v1alpha2` ProxmoxMachines from the local API server.
+3. Connect it to Argo CD. The chart cannot change the Argo CD install, so it writes what is needed to three ConfigMaps, and you copy the entries over by hand:
 
-Allow the backend to reach the Proxmox API port if your cluster restricts egress.
+   | ConfigMap | Copy to |
+   |-----------|---------|
+   | `argoplane-proxy-config` | `extension.config.proxmox` in `argocd-cm` |
+   | `argoplane-rbac-config` | the `proxmox` line in `policy.csv` of `argocd-rbac-cm`, once per role that may use it |
+   | `argoplane-ui-init-containers` | the `argoplane-ext-proxmox` container in `server.initContainers` of the argo-cd chart |
+
+   If this is your first ArgoPlane extension, also follow [Argo CD configuration](https://natrontech.github.io/argoplane/deployment/argocd-configuration) in the ArgoPlane docs. It turns on proxy extensions and adds the `extensions` volume to argocd-server.
+
+The backend has to run on the Cluster API management cluster, because it reads `infrastructure.cluster.x-k8s.io/v1alpha2` ProxmoxMachines from the local API server. If your cluster restricts egress, allow the backend to reach the Proxmox API port.
+
+### Things to know
+
+- The CA goes in as `PROXMOX_CA_PEM` because the ArgoPlane chart cannot mount volumes yet ([#141](https://github.com/natrontech/argoplane/pull/141)). Give the ConfigMap a fixed name: with kustomize, set `disableNameSuffixHash: true`, or the reference breaks. The backend reads the CA and the token at startup, so restart it after changing either.
+- If you already run the backend from your own manifests under the name `argoplane-proxmox-backend`, delete that Deployment before installing through the chart. The chart uses a different selector, and Kubernetes does not allow changing it.
 
 ## The Proxmox token
 
