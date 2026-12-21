@@ -4,10 +4,17 @@
 [![codecov](https://codecov.io/gh/pkalin/argoplane-proxmox/graph/badge.svg)](https://codecov.io/gh/pkalin/argoplane-proxmox)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/pkalin/argoplane-proxmox/badge)](https://scorecard.dev/viewer/?uri=github.com/pkalin/argoplane-proxmox)
 
-[ArgoPlane](https://github.com/natrontech/argoplane) extension that shows the Proxmox VE VM behind each Cluster API `ProxmoxMachine` ([CAPMOX](https://github.com/ionos-cloud/cluster-api-provider-proxmox)) in Argo CD:
+Shows the [Proxmox VE](https://www.proxmox.com/) VM behind each [Cluster API](https://cluster-api.sigs.k8s.io/) `ProxmoxMachine` ([CAPMOX](https://github.com/ionos-cloud/cluster-api-provider-proxmox)) in the [Argo CD](https://argo-cd.readthedocs.io/) UI. It is an add-on for [ArgoPlane](https://github.com/natrontech/argoplane), a set of Argo CD UI extensions, and does not work without it.
 
-- `ProxmoxMachine`: state, node, vCPU, memory, disks, uptime
-- `Cluster`: the same for all its machines, in one table
+On a `Cluster`, all its machines, each linked to its own tab:
+
+![Proxmox VMs tab of a Cluster](docs/cluster.png)
+
+On a `ProxmoxMachine`, its VM:
+
+![Proxmox tab of a ProxmoxMachine](docs/machine.png)
+
+(Sample data.)
 
 Read-only: `GET` requests only, with a `VM.Audit` token. No VM actions (start, stop, console).
 
