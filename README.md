@@ -64,6 +64,7 @@ Tested with Argo CD 3.6.6, ArgoPlane chart `main` at `e077892`, three Proxmox VE
 |---------|-------|
 | "Proxmox shows no VM with this ID to the read-only token" | No grant on the VM's pool, or the VM is gone |
 | "UUID differs from providerID" | Proxmox reused the VM ID for another VM |
+| "application deploys to a cluster this backend does not serve" | The Application's destination differs from `CLUSTER_NAME` and `CLUSTER_SERVER` |
 | New CA or token has no effect | Both are read at startup, restart the backend |
 | CA ConfigMap not found | Kustomize added a hash, set `disableNameSuffixHash: true` |
 | Upgrade fails on an immutable selector | A Deployment `argoplane-proxmox-backend` from your own manifests exists, delete it first |
@@ -79,7 +80,7 @@ Tested with Argo CD 3.6.6, ArgoPlane chart `main` at `e077892`, three Proxmox VE
 | `PROXMOX_CA_FILE` | system roots | CA as a file; the chart cannot mount one yet ([#141](https://github.com/natrontech/argoplane/pull/141)) |
 | `APPLICATION_NAMESPACES` | `ARGOCD_NAMESPACE` | Where Applications are read from, comma-separated |
 | `ARGOCD_NAMESPACE` | own namespace | Set by the chart |
-| `CLUSTER_NAME`, `CLUSTER_SERVER` | off | Refuse Applications whose destination matches neither |
+| `CLUSTER_NAME`, `CLUSTER_SERVER` | off, set in the example | Refuse Applications whose destination matches neither. Without them, an Application on another cluster can read VMs of a namespace with the same name here. |
 | `NAMESPACE_PATTERN` | off | Regex every requested namespace must match |
 | `PORT` | `8087` | |
 | `LOG_LEVEL` | `info` | |

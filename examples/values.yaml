@@ -11,6 +11,10 @@ extensions:
     port: 8087
     env:
       PROXMOX_URL: "https://pve.example.com:8006"
+      # Only serve Applications that deploy to the cluster this backend runs on.
+      # Change these if Argo CD knows that cluster by another name or URL.
+      CLUSTER_NAME: "in-cluster"
+      CLUSTER_SERVER: "https://kubernetes.default.svc"
     extraEnv:
       - name: PROXMOX_TOKEN_ID
         valueFrom:
