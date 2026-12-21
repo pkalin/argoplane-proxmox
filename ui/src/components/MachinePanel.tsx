@@ -19,7 +19,8 @@ import {
 } from '@argoplane/shared';
 import { fetchMachine } from '../api';
 import { ExtensionProps, MachineView } from '../types';
-import { bytes, diskTotal, percent, stateLabel, uptime, vmStatus } from './format';
+import { diskTotal, movedFrom, vmStatus } from '../overview';
+import { bytes, percent, stateLabel, uptime } from './format';
 import { CLUSTER, MACHINE, clusterOf, isPrevious } from '../nodeLink';
 import { NodeLink } from './NodeLink';
 import { Note } from './Note';
@@ -31,7 +32,7 @@ export const MachineDetails: React.FC<{ m: MachineView }> = ({ m }) => {
   return (
     <div>
       {m.error && <Note>{m.error}</Note>}
-      {m.node && m.expectedNode && m.node !== m.expectedNode && (
+      {movedFrom(m) && (
         <Note>
           The ProxmoxMachine records node {m.expectedNode}; Proxmox runs the VM on {m.node}.
         </Note>
@@ -42,6 +43,8 @@ export const MachineDetails: React.FC<{ m: MachineView }> = ({ m }) => {
         { label: 'VM ID', value: m.vmid ?? '-' },
         { label: 'Host', value: m.node || m.expectedNode || '-' },
         { label: 'Name', value: m.vmName || '-' },
+        { label: 'Role', value: m.controlPlane ? 'control plane' : m.group || 'worker' },
+        { label: 'IP', value: m.addresses?.join(', ') || '-' },
         { label: 'Pool', value: m.pool || '-' },
         { label: 'Uptime', value: uptime(m.uptimeSeconds) },
       ]} />

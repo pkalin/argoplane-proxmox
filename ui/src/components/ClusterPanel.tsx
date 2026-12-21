@@ -1,6 +1,7 @@
 import * as React from 'react';
 import {
   SectionHeader,
+  MetaRow,
   StatusBadge,
   EmptyState,
   Loading,
@@ -14,12 +15,21 @@ import {
 } from '@argoplane/shared';
 import { fetchCluster } from '../api';
 import { ClusterView, ExtensionProps } from '../types';
-import { bytes, diskTotal, percent, stateLabel, uptime, vmStatus } from './format';
+import { diskTotal, movedFrom, placement, sortMachines, summarize, vmStatus } from '../overview';
+import { bytes, percent, stateLabel, uptime } from './format';
+import type { HostPlacement } from '../overview';
 import { CLUSTER, MACHINE, isPrevious, linkable } from '../nodeLink';
 import { NodeLink } from './NodeLink';
 import { Note } from './Note';
 
 const REFRESH_INTERVAL = 30_000;
+
+function hostLabel(h: HostPlacement): string {
+  const parts = [];
+  if (h.controlPlanes) parts.push(`${h.controlPlanes} control plane`);
+  if (h.workers) parts.push(`${h.workers} worker${h.workers > 1 ? 's' : ''}`);
+  return parts.join(', ');
+}
 
 export const ClusterPanel: React.FC<ExtensionProps> = ({ resource, tree, application }) => {
   const [data, setData] = React.useState<ClusterView | null>(null);
@@ -60,24 +70,47 @@ export const ClusterPanel: React.FC<ExtensionProps> = ({ resource, tree, applica
   useVisibleInterval(load, REFRESH_INTERVAL);
 
   if (previous || (loading && !data)) return <Loading />;
-  const machines = data?.machines || [];
+  const machines = sortMachines(data?.machines || []);
+  const total = summarize(machines);
+  const hosts = placement(machines);
   const openable = linkable(tree, MACHINE, namespace);
   return (
     <div style={panel}>
       {error && <Note error>{error}</Note>}
+      {hosts.filter((h) => h.breaksQuorum).map((h) => (
+        <Note key={h.host}>
+          {h.controlPlanes} control plane machines run on {h.host}. Losing that host loses the control plane majority.
+        </Note>
+      ))}
       <SectionHeader title="PROXMOX VMS" />
+      {machines.length > 0 && (
+        <MetaRow items={[
+          { label: 'Machines', value: total.problems ? `${total.total}, ${total.problems} with problems` : total.total },
+          { label: 'vCPU', value: total.cpus },
+          { label: 'Memory', value: `${bytes(total.memoryUsedBytes)} / ${bytes(total.memoryBytes)}` },
+          { label: 'Disks', value: bytes(total.diskBytes) },
+          ...hosts.map((h) => ({ label: h.host, value: hostLabel(h) })),
+        ]} />
+      )}
       {machines.length === 0 ? (
         <EmptyState message="No ProxmoxMachines carry this cluster's name" />
       ) : (
-        <DataTable columns={['Machine', 'VM ID', 'State', 'Host', 'vCPU', 'CPU used', 'Memory', 'Disks', 'Uptime']}>
+        <DataTable columns={['Machine', 'Role', 'VM ID', 'State', 'Host', 'CPU used', 'Memory', 'Disks', 'Uptime']}>
           {machines.map((m) => (
             <tr key={m.name} title={m.error || ''}>
               <Cell>{openable.has(m.name) ? <NodeLink kind={MACHINE} namespace={m.namespace} name={m.name} /> : m.name}</Cell>
+              <Cell>{m.controlPlane ? 'control plane' : m.group || 'worker'}</Cell>
               <Cell>{m.vmid ?? '-'}</Cell>
               <Cell><StatusBadge status={vmStatus(m)} label={stateLabel(m)} /></Cell>
-              <Cell>{m.node || m.expectedNode || '-'}</Cell>
-              <Cell>{m.error ? '-' : m.cpus ?? '-'}</Cell>
-              <Cell>{m.error ? '-' : percent(m.cpuUsage)}</Cell>
+              <Cell>
+                {m.node || m.expectedNode || '-'}
+                {movedFrom(m) && (
+                  <span style={{ color: colors.gray400 }} title="The ProxmoxMachine still records the old host">
+                    {' '}(from {movedFrom(m)})
+                  </span>
+                )}
+              </Cell>
+              <Cell>{m.error ? '-' : `${percent(m.cpuUsage)} of ${m.cpus ?? '-'}`}</Cell>
               <Cell>{m.error ? '-' : `${bytes(m.memoryUsedBytes)} / ${bytes(m.memoryBytes)}`}</Cell>
               <Cell>{m.error ? '-' : bytes(diskTotal(m))}</Cell>
               <Cell isLast>{m.error ? m.error : uptime(m.uptimeSeconds)}</Cell>
