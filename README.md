@@ -12,6 +12,8 @@ This started as [natrontech/argoplane#139](https://github.com/natrontech/argopla
 
 ## Install
 
+You need an ArgoPlane chart newer than 1.8.0: support for external extensions ([#140](https://github.com/natrontech/argoplane/pull/140)) was merged after that release. With an older chart, deploy the backend and the init container with your own manifests.
+
 Build or pull two images, then add one entry under `extensions` in the ArgoPlane chart values. `examples/values.yaml` is a complete block. Create the token Secret first:
 
 ```bash
