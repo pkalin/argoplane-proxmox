@@ -1,7 +1,7 @@
 # Build the bundle, then ship it in a shell-capable image: the ArgoPlane chart
 # runs a `cp` init container from this image to put the bundle into
 # argocd-server.
-FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS build
+FROM node:25-alpine@sha256:bdf2cca6fe3dabd014ea60163eca3f0f7015fbd5c7ee1b0e9ccb4ced6eb02ef4 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY shared ./shared
