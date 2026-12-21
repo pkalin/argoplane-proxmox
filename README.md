@@ -1,5 +1,9 @@
 # argoplane-proxmox
 
+[![CI](https://github.com/pkalin/argoplane-proxmox/actions/workflows/ci.yml/badge.svg)](https://github.com/pkalin/argoplane-proxmox/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/pkalin/argoplane-proxmox/graph/badge.svg)](https://codecov.io/gh/pkalin/argoplane-proxmox)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/pkalin/argoplane-proxmox/badge)](https://scorecard.dev/viewer/?uri=github.com/pkalin/argoplane-proxmox)
+
 An out-of-tree extension for [ArgoPlane](https://github.com/natrontech/argoplane) that shows the Proxmox VE virtual machine behind each Cluster API `ProxmoxMachine` ([CAPMOX](https://github.com/ionos-cloud/cluster-api-provider-proxmox)). It adds two tabs to the ArgoPlane resource view in Argo CD: a "Proxmox" tab on `ProxmoxMachine` (VM state, node, vCPU and CPU use, memory, disks, uptime) and a "Proxmox VMs" table on `Cluster`.
 
 It is read-only. The backend sends only `GET` requests to Proxmox and its token needs only the `VM.Audit` privilege.
