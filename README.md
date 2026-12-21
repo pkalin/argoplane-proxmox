@@ -1,0 +1,91 @@
+# argoplane-proxmox
+
+An out-of-tree extension for [ArgoPlane](https://github.com/natrontech/argoplane) that shows the Proxmox VE virtual machine behind each Cluster API `ProxmoxMachine` ([CAPMOX](https://github.com/ionos-cloud/cluster-api-provider-proxmox)). It adds two tabs to the ArgoPlane resource view in Argo CD: a "Proxmox" tab on `ProxmoxMachine` (VM state, node, vCPU and CPU use, memory, disks, uptime) and a "Proxmox VMs" table on `Cluster`.
+
+It is read-only. The backend sends only `GET` requests to Proxmox and its token needs only the `VM.Audit` privilege.
+
+This started as [natrontech/argoplane#139](https://github.com/natrontech/argoplane/issues/139). The ArgoPlane maintainers preferred to keep it outside their repository and added support for external extensions to the Helm chart in [#140](https://github.com/natrontech/argoplane/pull/140).
+
+## Install
+
+Build or pull two images, then add one entry under `extensions` in the ArgoPlane chart values. `examples/values.yaml` is a complete block. Create the token Secret first:
+
+```bash
+kubectl -n argocd create secret generic argoplane-proxmox-token \
+  --from-literal=token-id='argoplane@pve!argoplane' \
+  --from-literal=token-secret='<secret>'
+```
+
+The chart then deploys the backend like a built-in one and lists a UI init container in the `argoplane-ui-init-containers` ConfigMap. Add that init container to `server.initContainers` of the argo-cd chart, as the ArgoPlane docs describe for its own extensions.
+
+The backend has to run on the Cluster API management cluster, because it reads `infrastructure.cluster.x-k8s.io/v1alpha2` ProxmoxMachines from the local API server.
+
+Allow the backend to reach the Proxmox API port if your cluster restricts egress.
+
+## The Proxmox token
+
+Create a dedicated token with privilege separation and a role that has `VM.Audit` only, on the pools (or VMs) that hold the Cluster API machines. Do not reuse the token CAPMOX uses: it can create and delete VMs.
+
+```bash
+pveum role add ArgoPlaneVMAudit --privs VM.Audit
+pveum user add argoplane@pve
+pveum user token add argoplane@pve argoplane --privsep 1
+pveum acl modify /pool/<pool> --roles ArgoPlaneVMAudit --tokens 'argoplane@pve!argoplane'
+```
+
+Proxmox hides VMs the token cannot audit, so a VM outside the ACL shows as "Proxmox shows no VM with this ID to the read-only token". On a 403 the backend logs a warning with the API path.
+
+## How a request is checked
+
+The browser sends only the namespace and name of the object. For each request the backend:
+
+1. Validates both names and, when `NAMESPACE_PATTERN` is set, matches the namespace against it.
+2. Reads the Application from the `Argocd-Application-Name` header, in the namespaces listed in `APPLICATION_NAMESPACES`. The requested namespace must be the Application's destination namespace or the namespace of one of its resources. With `CLUSTER_NAME` or `CLUSTER_SERVER` set, an Application that deploys to another cluster is refused.
+3. Reads the ProxmoxMachine from the API server and takes the VM ID from `spec.virtualMachineID`. A VM ID in the query string is ignored.
+4. Checks that `spec.providerID` is `proxmox://<uuid>`. Without one the tab says the machine has no providerID yet and Proxmox is not asked.
+5. Finds the VM in `/cluster/resources`, reads its configuration and compares the SMBIOS UUID with the UUID in `providerID`. Proxmox reuses free VM IDs, so a mismatch means the ID now belongs to another VM and nothing about that VM is returned.
+6. Reads the VM's current status.
+
+Each request has a 45 second deadline and each Kubernetes API call 10 seconds. The Cluster tab reads `/cluster/resources` once for all machines and stops at 50.
+
+The Proxmox client verifies TLS against the configured CA or the system roots, has no option to skip verification, never follows redirects and does not pass Proxmox error bodies to the browser.
+
+## Configuration
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `PORT` | no | `8087` | HTTP port |
+| `LOG_LEVEL` | no | `info` | Log level |
+| `PROXMOX_URL` | yes | | Proxmox VE API, `https://host:8006`. Plain http is refused. |
+| `PROXMOX_TOKEN_ID` | yes | | API token ID, `user@realm!name` |
+| `PROXMOX_TOKEN_SECRET` | yes | | API token secret |
+| `PROXMOX_CA_FILE` | no | | PEM file with the CA that signed the Proxmox certificate |
+| `PROXMOX_CA_PEM` | no | | The same CA as PEM text, for when you cannot mount a file. Added to `PROXMOX_CA_FILE` when both are set. |
+| `APPLICATION_NAMESPACES` | no | `ARGOCD_NAMESPACE` | Comma-separated namespaces Applications are read from |
+| `ARGOCD_NAMESPACE` | no | backend's namespace | Used when `APPLICATION_NAMESPACES` is empty |
+| `NAMESPACE_PATTERN` | no | | Regular expression every requested namespace must match |
+| `CLUSTER_NAME` | no | | Refuse Applications whose `spec.destination.name` differs |
+| `CLUSTER_SERVER` | no | | Refuse Applications whose `spec.destination.server` differs |
+
+The backend serves `GET /api/v1/machine?namespace=&name=` and `GET /api/v1/cluster?namespace=&name=` behind Argo CD's extension proxy at `/extensions/proxmox/`. Give users the permission `p, role:developer, extensions, invoke, proxmox, allow`.
+
+The chart's ClusterRole for the backend comes from `rbac.rules` in the values: `get` on `applications.argoproj.io` and `get`, `list` on `proxmoxmachines.infrastructure.cluster.x-k8s.io`.
+
+## Development
+
+```bash
+cd backend && go test ./...
+cd ui && npm ci && npm run build   # writes dist/extension-proxmox.js
+```
+
+The UI imports `@argoplane/shared`, which ArgoPlane has not published to npm. A copy of its `src` is vendored in `ui/shared` (Apache-2.0, from natrontech/argoplane main). The bundle registers its tabs with `registerArgoPlaneResourceTab`, which writes to `window.__argoplane_resource_tabs`.
+
+Images are built by `.github/workflows/release.yml` on a `v*` tag and pushed to `ghcr.io/pkalin/argoplane-proxmox-backend` and `ghcr.io/pkalin/argoplane-proxmox-ui`.
+
+## Not supported
+
+Actions on the VM (start, stop, console).
+
+## Licence
+
+Apache-2.0. The vendored `ui/shared` code and the structure of the extension come from ArgoPlane.

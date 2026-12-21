@@ -1,0 +1,130 @@
+import * as React from 'react';
+import {
+  SectionHeader,
+  MetaRow,
+  MetricCard,
+  StatusBadge,
+  EmptyState,
+  Loading,
+  DataTable,
+  Cell,
+  Tag,
+  ProgressBar,
+  panel,
+  spacing,
+  colors,
+  fonts,
+  fontSize,
+  useVisibleInterval,
+} from '@argoplane/shared';
+import { fetchMachine } from '../api';
+import { ExtensionProps, MachineView } from '../types';
+import { bytes, diskTotal, percent, stateLabel, uptime, vmStatus } from './format';
+import { Note } from './Note';
+
+const REFRESH_INTERVAL = 30_000;
+
+export const MachineDetails: React.FC<{ m: MachineView }> = ({ m }) => {
+  const memPct = m.memoryBytes ? (m.memoryUsedBytes || 0) / m.memoryBytes : undefined;
+  return (
+    <div>
+      {m.error && <Note>{m.error}</Note>}
+      {m.node && m.expectedNode && m.node !== m.expectedNode && (
+        <Note>
+          The ProxmoxMachine records node {m.expectedNode}; Proxmox runs the VM on {m.node}.
+        </Note>
+      )}
+      <SectionHeader title="VIRTUAL MACHINE" />
+      <MetaRow items={[
+        { label: 'State', value: <StatusBadge status={vmStatus(m)} label={stateLabel(m)} /> },
+        { label: 'VM ID', value: m.vmid ?? '-' },
+        { label: 'Host', value: m.node || m.expectedNode || '-' },
+        { label: 'Name', value: m.vmName || '-' },
+        { label: 'Pool', value: m.pool || '-' },
+        { label: 'Uptime', value: uptime(m.uptimeSeconds) },
+      ]} />
+      {m.tags && m.tags.length > 0 && (
+        <div style={{ display: 'flex', gap: spacing[1], margin: `${spacing[2]}px 0` }}>
+          {m.tags.map((t) => <Tag key={t}>{t}</Tag>)}
+        </div>
+      )}
+      {!m.error && (
+        <>
+          <div style={{ display: 'flex', gap: spacing[3], margin: `${spacing[3]}px 0`, flexWrap: 'wrap' }}>
+            <MetricCard label="vCPU" value={String(m.cpus ?? '-')}
+              unit={m.sockets && m.cores ? `${m.sockets}x${m.cores}${m.cpuType ? ' ' + m.cpuType : ''}` : undefined} />
+            <MetricCard label="CPU used" value={percent(m.cpuUsage)} />
+            <MetricCard label="Memory" value={bytes(m.memoryBytes)} />
+            <MetricCard label="Memory used" value={bytes(m.memoryUsedBytes)} unit={percent(memPct)} />
+            <MetricCard label="Disks" value={bytes(diskTotal(m))} unit={`${(m.disks || []).length} disk(s)`} />
+          </div>
+          {memPct !== undefined && <ProgressBar percent={Math.min(100, memPct * 100)} />}
+          <SectionHeader title="DISKS" />
+          {(m.disks || []).length === 0 ? (
+            <EmptyState message="No disks in the VM config" />
+          ) : (
+            <DataTable columns={['Slot', 'Storage', 'Volume', 'Size']}>
+              {(m.disks || []).map((d) => (
+                <tr key={d.slot}>
+                  <Cell>{d.slot}</Cell>
+                  <Cell>{d.storage || '-'}</Cell>
+                  <Cell>{d.volume}</Cell>
+                  <Cell isLast>{bytes(d.sizeBytes)}</Cell>
+                </tr>
+              ))}
+            </DataTable>
+          )}
+        </>
+      )}
+      {m.providerID && (
+        <div style={{ marginTop: spacing[3], color: colors.gray400, fontFamily: fonts.mono, fontSize: fontSize.xs }}>
+          {m.providerID}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const MachinePanel: React.FC<ExtensionProps> = ({ resource, application }) => {
+  const [data, setData] = React.useState<MachineView | null>(null);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+
+  const namespace = resource?.metadata?.namespace || '';
+  const name = resource?.metadata?.name || '';
+  const appName = application?.metadata?.name || '';
+  const appNamespace = application?.metadata?.namespace || 'argocd';
+  const project = application?.spec?.project || 'default';
+
+  const load = React.useCallback((signal?: AbortSignal) => {
+    if (!namespace || !name) {
+      setLoading(false);
+      return;
+    }
+    fetchMachine(namespace, name, appNamespace, appName, project, signal)
+      .then((v) => {
+        if (signal?.aborted) return;
+        setData(v);
+        setError(null);
+      })
+      .catch((e) => { if (!signal?.aborted) setError(e.message); })
+      .finally(() => { if (!signal?.aborted) setLoading(false); });
+  }, [namespace, name, appNamespace, appName, project]);
+
+  React.useEffect(() => {
+    const c = new AbortController();
+    setLoading(true);
+    load(c.signal);
+    return () => c.abort();
+  }, [load]);
+
+  useVisibleInterval(load, REFRESH_INTERVAL);
+
+  if (loading && !data) return <Loading />;
+  return (
+    <div style={panel}>
+      {error && <Note error>{error}</Note>}
+      {data ? <MachineDetails m={data} /> : !error && <EmptyState message="No data" />}
+    </div>
+  );
+};

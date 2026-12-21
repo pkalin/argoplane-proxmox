@@ -1,0 +1,113 @@
+package handler
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+// a machine whose providerID carries no UUID must not be shown the
+// VM behind its ID, because nothing proves that VM is this machine's.
+func TestMachineWithoutProviderUUIDSkipsProxmox(t *testing.T) {
+	for _, name := range []string{"pid-unset", "pid-empty", "pid-bare", "pid-blank", "pid-noscheme"} {
+		pve := &fakePVE{uuid: map[int]string{105: uuid105}}
+		h := newHandler(t, pve)
+		_, body := do(t, h.Machine, "/api/v1/machine?namespace=team-a&name="+name, "argocd:team-a")
+		if body["error"] != "the machine has no providerID yet" || len(pve.calls) != 0 {
+			t.Errorf("%s: error %v calls %v", name, body["error"], pve.calls)
+		}
+		for _, k := range []string{"node", "vmName", "pool", "state", "tags", "disks"} {
+			if body[k] != nil {
+				t.Errorf("%s: %s = %v leaked", name, k, body[k])
+			}
+		}
+	}
+}
+
+// when the config read fails, nothing from FindVM is shown,
+// because the UUID was never checked.
+func TestViewHidesFindVMFieldsWhenConfigFails(t *testing.T) {
+	for _, cerr := range []error{errors.New("boom"), context.DeadlineExceeded} {
+		pve := &fakePVE{uuid: map[int]string{105: uuid105}, configErr: cerr}
+		h := newHandler(t, pve)
+		w, body := do(t, h.Machine, "/api/v1/machine?namespace=team-a&name=worker-a", "argocd:team-a")
+		if w.Code != http.StatusOK || body["error"] == nil {
+			t.Fatalf("status %d body %v", w.Code, body)
+		}
+		for _, k := range []string{"node", "vmName", "pool", "state", "tags"} {
+			if body[k] != nil {
+				t.Errorf("%s = %v leaked before the UUID check", k, body[k])
+			}
+		}
+	}
+}
+
+// every Proxmox call runs under a deadline below WriteTimeout.
+func TestHandlersSetDeadline(t *testing.T) {
+	pve := &fakePVE{uuid: map[int]string{105: uuid105}}
+	h := newHandler(t, pve)
+	do(t, h.Machine, "/api/v1/machine?namespace=team-a&name=worker-a", "argocd:team-a")
+	do(t, h.Cluster, "/api/v1/cluster?namespace=team-a&name=ci", "argocd:team-a")
+	if len(pve.deadlines) == 0 {
+		t.Fatal("no Proxmox call recorded")
+	}
+	for i, d := range pve.deadlines {
+		if d <= 0 || d >= 60*time.Second {
+			t.Errorf("call %d (%s) ran with deadline %v, want below the 60s WriteTimeout", i, pve.calls[i], d)
+		}
+	}
+}
+
+// the Cluster view reads the VM list once, not once per machine.
+func TestClusterListsVMsOnce(t *testing.T) {
+	pve := &fakePVE{uuid: map[int]string{105: uuid105, 106: "11111111-2222-3333-4444-555555555555"}}
+	h := newHandler(t, pve)
+	w, body := do(t, h.Cluster, "/api/v1/cluster?namespace=team-a&name=ci", "argocd:team-a")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d", w.Code)
+	}
+	lists, finds := 0, 0
+	for _, c := range pve.calls {
+		switch c {
+		case "list":
+			lists++
+		case "find":
+			finds++
+		}
+	}
+	if lists != 1 || finds != 0 {
+		t.Errorf("calls = %v, want one list and no find", pve.calls)
+	}
+	ms := body["machines"].([]any)
+	if ms[0].(map[string]any)["node"] != "node2" || ms[1].(map[string]any)["node"] != "node2" {
+		t.Errorf("machines = %v", ms)
+	}
+}
+
+// the Cluster view stops reading Proxmox once the request ends.
+func TestClusterStopsWhenContextEnds(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	pve := &fakePVE{uuid: map[int]string{105: uuid105, 106: "11111111-2222-3333-4444-555555555555"},
+		onConfig: cancel}
+	h := newHandler(t, pve)
+	r := httptest.NewRequest(http.MethodGet, "/api/v1/cluster?namespace=team-a&name=ci", nil).WithContext(ctx)
+	r.Header.Set("Argocd-Application-Name", "argocd:team-a")
+	w := httptest.NewRecorder()
+	h.Cluster(w, r)
+	configs := 0
+	for _, c := range pve.calls {
+		if strings.HasPrefix(c, "config") {
+			configs++
+		}
+	}
+	if configs != 1 {
+		t.Errorf("calls after the context ended: %v", pve.calls)
+	}
+	if !strings.Contains(w.Body.String(), "request deadline") {
+		t.Errorf("remaining machines not marked: %s", w.Body)
+	}
+}

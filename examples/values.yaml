@@ -1,0 +1,41 @@
+# Values for the ArgoPlane Helm chart (chart version with out-of-tree
+# extension support, natrontech/argoplane#140) that install this extension.
+#
+# Create the token Secret first:
+#   kubectl -n argocd create secret generic argoplane-proxmox-token \
+#     --from-literal=token-id='argoplane@pve!argoplane' \
+#     --from-literal=token-secret='<secret>'
+# and, when the Proxmox API certificate is not signed by a public CA:
+#   kubectl -n argocd create secret generic argoplane-proxmox-ca --from-file=ca.crt=pve-root-ca.pem
+extensions:
+  proxmox:
+    enabled: true
+    image:
+      repository: ghcr.io/pkalin/argoplane-proxmox-backend
+      tag: "0.1.0"
+    port: 8087
+    env:
+      PROXMOX_URL: "https://pve.example.com:8006"
+    extraEnv:
+      - name: PROXMOX_TOKEN_ID
+        valueFrom:
+          secretKeyRef: { name: argoplane-proxmox-token, key: token-id }
+      - name: PROXMOX_TOKEN_SECRET
+        valueFrom:
+          secretKeyRef: { name: argoplane-proxmox-token, key: token-secret }
+      # Remove this one when the certificate comes from a public CA.
+      - name: PROXMOX_CA_PEM
+        valueFrom:
+          secretKeyRef: { name: argoplane-proxmox-ca, key: ca.crt }
+    ui:
+      image:
+        repository: ghcr.io/pkalin/argoplane-proxmox-ui
+        tag: "0.1.0"
+    rbac:
+      rules:
+        - apiGroups: ["argoproj.io"]
+          resources: ["applications"]
+          verbs: ["get"]
+        - apiGroups: ["infrastructure.cluster.x-k8s.io"]
+          resources: ["proxmoxmachines"]
+          verbs: ["get", "list"]

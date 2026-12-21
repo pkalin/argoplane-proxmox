@@ -1,0 +1,22 @@
+{
+  "name": "argoplane-proxmox-ui",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ArgoPlane Proxmox - the Proxmox VE VM behind each Cluster API ProxmoxMachine, read-only",
+  "scripts": {
+    "build": "webpack --mode production",
+    "dev": "webpack --mode development --watch"
+  },
+  "dependencies": {
+    "@argoplane/shared": "file:./shared"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "css-loader": "^7.1.5",
+    "style-loader": "^4.0.0",
+    "ts-loader": "^9.6.2",
+    "typescript": "^6.0.3",
+    "webpack": "^5.112.2",
+    "webpack-cli": "^7.2.3"
+  }
+}
