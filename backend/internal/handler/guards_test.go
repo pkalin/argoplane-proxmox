@@ -3,9 +3,11 @@ package handler
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -88,13 +90,42 @@ func TestClusterListsVMsOnce(t *testing.T) {
 	}
 }
 
-// the Cluster view stops reading Proxmox once the request ends.
+// the Cluster view reads several machines at once, but never more than
+// clusterWorkers, and keeps them in name order.
+func TestClusterReadsMachinesInParallel(t *testing.T) {
+	var running, peak atomic.Int32
+	pve := &fakePVE{uuid: map[int]string{105: uuid105}, onConfig: func() {
+		n := running.Add(1)
+		defer running.Add(-1)
+		for p := peak.Load(); n > p && !peak.CompareAndSwap(p, n); p = peak.Load() {
+		}
+		time.Sleep(20 * time.Millisecond)
+	}}
+	h := newHandler(t, pve)
+	w, body := do(t, h.Cluster, "/api/v1/cluster?namespace=team-a&name=big", "argocd:team-a")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d", w.Code)
+	}
+	if p := peak.Load(); p < 2 || p > clusterWorkers {
+		t.Errorf("%d machines read at once, want 2 to %d", p, clusterWorkers)
+	}
+	ms := body["machines"].([]any)
+	if len(ms) != bigCluster {
+		t.Fatalf("%d machines, want %d", len(ms), bigCluster)
+	}
+	for i, m := range ms {
+		if got, want := m.(map[string]any)["name"], fmt.Sprintf("big-%02d", i); got != want {
+			t.Errorf("machine %d is %v, want %s", i, got, want)
+		}
+	}
+}
+
+// the Cluster view starts no new machine once the request ends.
 func TestClusterStopsWhenContextEnds(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	pve := &fakePVE{uuid: map[int]string{105: uuid105, 106: "11111111-2222-3333-4444-555555555555"},
-		onConfig: cancel}
+	pve := &fakePVE{uuid: map[int]string{105: uuid105}, onConfig: cancel}
 	h := newHandler(t, pve)
-	r := httptest.NewRequest(http.MethodGet, "/api/v1/cluster?namespace=team-a&name=ci", nil).WithContext(ctx)
+	r := httptest.NewRequest(http.MethodGet, "/api/v1/cluster?namespace=team-a&name=big", nil).WithContext(ctx)
 	r.Header.Set("Argocd-Application-Name", "argocd:team-a")
 	w := httptest.NewRecorder()
 	h.Cluster(w, r)
@@ -104,10 +135,11 @@ func TestClusterStopsWhenContextEnds(t *testing.T) {
 			configs++
 		}
 	}
-	if configs != 1 {
-		t.Errorf("calls after the context ended: %v", pve.calls)
+	// Only the machines already being read when the context ended.
+	if configs < 1 || configs > clusterWorkers {
+		t.Errorf("%d machines read, want 1 to %d", configs, clusterWorkers)
 	}
-	if !strings.Contains(w.Body.String(), "request deadline") {
-		t.Errorf("remaining machines not marked: %s", w.Body)
+	if n := strings.Count(w.Body.String(), "request deadline"); n != bigCluster-configs {
+		t.Errorf("%d machines marked as not read, want %d", n, bigCluster-configs)
 	}
 }

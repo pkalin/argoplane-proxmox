@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -27,8 +28,12 @@ var proxmoxMachineGVR = schema.GroupVersionResource{
 // clusterNameLabel is set by Cluster API on every machine of a cluster.
 const clusterNameLabel = "cluster.x-k8s.io/cluster-name"
 
-// maxMachines bounds the Cluster view, which costs three Proxmox calls per VM.
+// maxMachines bounds the Cluster view, which costs two Proxmox calls per VM and
+// one for the VM list.
 const maxMachines = 50
+
+// clusterWorkers is how many machines of the Cluster view are read at once.
+const clusterWorkers = 5
 
 // RequestTimeout bounds one request, Kubernetes and Proxmox calls together.
 // It stays below the server's 60s WriteTimeout, which only closes the socket
@@ -143,36 +148,37 @@ func (h *Handler) Cluster(w http.ResponseWriter, r *http.Request) {
 	}
 	items := list.Items
 	sort.Slice(items, func(i, j int) bool { return items[i].GetName() < items[j].GetName() })
-	out := ClusterView{Namespace: ns, Cluster: name, Machines: []MachineView{}}
+	out := ClusterView{Namespace: ns, Cluster: name}
 	if len(items) > maxMachines {
 		items, out.Truncated = items[:maxMachines], true
 	}
+	ctx := r.Context()
 	// One /cluster/resources read serves every machine, made only when the
 	// first machine needs it.
-	var (
-		rows    []proxmox.Resource
-		rowsErr error
-		listed  bool
-	)
-	find := func(ctx context.Context, vmid int) (*proxmox.Resource, error) {
-		if !listed {
-			rows, rowsErr = h.pve.VMs(ctx)
-			listed = true
-		}
-		if rowsErr != nil {
-			return nil, rowsErr
+	vms := sync.OnceValues(func() ([]proxmox.Resource, error) { return h.pve.VMs(ctx) })
+	find := func(_ context.Context, vmid int) (*proxmox.Resource, error) {
+		rows, err := vms()
+		if err != nil {
+			return nil, err
 		}
 		return proxmox.Lookup(rows, vmid)
 	}
-	ctx := r.Context()
+	out.Machines = make([]MachineView, len(items))
+	slots := make(chan struct{}, clusterWorkers)
+	var wg sync.WaitGroup
 	for i := range items {
-		if ctx.Err() != nil {
-			out.Machines = append(out.Machines, MachineView{Namespace: items[i].GetNamespace(), Name: items[i].GetName(),
-				Error: "not read: the request deadline passed"})
-			continue
-		}
-		out.Machines = append(out.Machines, h.view(ctx, &items[i], find))
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			if ctx.Err() != nil {
+				out.Machines[i] = MachineView{Namespace: items[i].GetNamespace(), Name: items[i].GetName(),
+					Error: "not read: the request deadline passed"}
+				return
+			}
+			out.Machines[i] = h.view(ctx, &items[i], find)
+		})
 	}
+	wg.Wait()
 	WriteJSON(w, out)
 }
 

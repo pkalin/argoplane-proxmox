@@ -3,10 +3,12 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,6 +21,10 @@ import (
 )
 
 const uuid105 = "8ee9eb8c-fa3e-4977-9dfe-04cce1953de3"
+
+// bigCluster is the number of machines of the test cluster "big", more than
+// the Cluster view reads at once.
+const bigCluster = 3 * clusterWorkers
 
 func app(name, destServer, destNs string, resourceNs ...string) *unstructured.Unstructured {
 	var res []any
@@ -60,6 +66,7 @@ func withProviderID(m *unstructured.Unstructured, pid any) *unstructured.Unstruc
 }
 
 type fakePVE struct {
+	mu        sync.Mutex // the Cluster view calls from several goroutines
 	calls     []string
 	uuid      map[int]string
 	configErr error
@@ -69,6 +76,8 @@ type fakePVE struct {
 }
 
 func (f *fakePVE) record(ctx context.Context, call string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls = append(f.calls, call)
 	var left time.Duration
 	if d, ok := ctx.Deadline(); ok {
@@ -122,7 +131,7 @@ func newHandler(t *testing.T, pve VMReader, opts ...Option) *Handler {
 		applicationGVR:    "ApplicationList",
 		proxmoxMachineGVR: "ProxmoxMachineList",
 	}
-	dyn := dynfake.NewSimpleDynamicClientWithCustomListKinds(scheme, gvrs,
+	objs := []runtime.Object{
 		app("team-a", "https://kubernetes.default.svc", "team-a", "team-a"),
 		app("other", "https://kubernetes.default.svc", "team-b"),
 		app("remote", "https://10.0.0.1:6443", "team-a"),
@@ -135,7 +144,11 @@ func newHandler(t *testing.T, pve VMReader, opts ...Option) *Handler {
 		withProviderID(machine("team-a", "pid-bare", "nopid", 105, uuid105), "proxmox://"),
 		withProviderID(machine("team-a", "pid-blank", "nopid", 105, uuid105), "proxmox://  "),
 		withProviderID(machine("team-a", "pid-noscheme", "nopid", 105, uuid105), uuid105),
-	)
+	}
+	for i := range bigCluster {
+		objs = append(objs, machine("team-a", fmt.Sprintf("big-%02d", i), "big", 105, uuid105))
+	}
+	dyn := dynfake.NewSimpleDynamicClientWithCustomListKinds(scheme, gvrs, objs...)
 	opts = append([]Option{WithCluster("in-cluster", "https://kubernetes.default.svc"), WithApplicationNamespaces("argocd")}, opts...)
 	return New(dyn, pve, NewAuthorizer(dyn, opts...))
 }
