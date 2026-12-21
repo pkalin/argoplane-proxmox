@@ -1,7 +1,7 @@
 # Values for the ArgoPlane Helm chart (chart version with out-of-tree
 # extension support, natrontech/argoplane#140) that install this extension.
 #
-# Create the token Secret and the CA ConfigMap first, see "Install" in the README.
+# Create the token Secret and the CA ConfigMap first, steps 1 and 2 of "Install" in the README.
 extensions:
   proxmox:
     enabled: true
