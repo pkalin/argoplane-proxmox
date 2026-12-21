@@ -3,7 +3,9 @@ package handler
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/pkalin/argoplane-proxmox/backend/internal/proxmox"
@@ -13,11 +15,16 @@ import (
 // over TLS, and records every request. VM 105 carries the UUID of worker-a;
 // VM 106 carries a different UUID than worker-b expects, as after a VM ID
 // was reused.
-func fakeProxmoxAPI(t *testing.T) (*proxmox.Client, *[]string) {
+func fakeProxmoxAPI(t *testing.T) (*proxmox.Client, func() []string) {
 	t.Helper()
-	var seen []string
+	var (
+		mu   sync.Mutex
+		seen []string
+	)
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
 		seen = append(seen, r.Method+" "+r.URL.Path)
+		mu.Unlock()
 		if r.Header.Get("Authorization") != "PVEAPIToken=reader@pve!argoplane=test-secret" {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
@@ -43,7 +50,11 @@ func fakeProxmoxAPI(t *testing.T) (*proxmox.Client, *[]string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return c, &seen
+	return c, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(seen)
+	}
 }
 
 // TestAgainstFakeProxmoxAPI runs the handler with the real Proxmox client
@@ -88,7 +99,7 @@ func TestAgainstFakeProxmoxAPI(t *testing.T) {
 		t.Errorf("other team's machine: status %d", w.Code)
 	}
 
-	for _, s := range *seen {
+	for _, s := range seen() {
 		if !strings.HasPrefix(s, "GET ") {
 			t.Errorf("non-GET request reached Proxmox: %s", s)
 		}
