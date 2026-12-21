@@ -15,11 +15,13 @@ import {
 import { fetchCluster } from '../api';
 import { ClusterView, ExtensionProps } from '../types';
 import { bytes, diskTotal, percent, stateLabel, uptime, vmStatus } from './format';
+import { linkableMachines } from '../nodeLink';
+import { MachineLink } from './MachineLink';
 import { Note } from './Note';
 
 const REFRESH_INTERVAL = 30_000;
 
-export const ClusterPanel: React.FC<ExtensionProps> = ({ resource, application }) => {
+export const ClusterPanel: React.FC<ExtensionProps> = ({ resource, tree, application }) => {
   const [data, setData] = React.useState<ClusterView | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -56,6 +58,7 @@ export const ClusterPanel: React.FC<ExtensionProps> = ({ resource, application }
 
   if (loading && !data) return <Loading />;
   const machines = data?.machines || [];
+  const linkable = linkableMachines(tree, namespace);
   return (
     <div style={panel}>
       {error && <Note error>{error}</Note>}
@@ -66,7 +69,7 @@ export const ClusterPanel: React.FC<ExtensionProps> = ({ resource, application }
         <DataTable columns={['Machine', 'VM ID', 'State', 'Host', 'vCPU', 'CPU used', 'Memory', 'Disks', 'Uptime']}>
           {machines.map((m) => (
             <tr key={m.name} title={m.error || ''}>
-              <Cell>{m.name}</Cell>
+              <Cell>{linkable.has(m.name) ? <MachineLink namespace={m.namespace} name={m.name} /> : m.name}</Cell>
               <Cell>{m.vmid ?? '-'}</Cell>
               <Cell><StatusBadge status={vmStatus(m)} label={stateLabel(m)} /></Cell>
               <Cell>{m.node || m.expectedNode || '-'}</Cell>
