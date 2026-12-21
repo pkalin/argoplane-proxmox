@@ -1,12 +1,7 @@
 # Values for the ArgoPlane Helm chart (chart version with out-of-tree
 # extension support, natrontech/argoplane#140) that install this extension.
 #
-# Create the token Secret first:
-#   kubectl -n argocd create secret generic argoplane-proxmox-token \
-#     --from-literal=token-id='argoplane@pve!argoplane' \
-#     --from-literal=token-secret='<secret>'
-# and, when the Proxmox API certificate is not signed by a public CA:
-#   kubectl -n argocd create secret generic argoplane-proxmox-ca --from-file=ca.crt=pve-root-ca.pem
+# Create the token Secret and the CA ConfigMap first, see "Install" in the README.
 extensions:
   proxmox:
     enabled: true
@@ -26,7 +21,7 @@ extensions:
       # Remove this one when the certificate comes from a public CA.
       - name: PROXMOX_CA_PEM
         valueFrom:
-          secretKeyRef: { name: argoplane-proxmox-ca, key: ca.crt }
+          configMapKeyRef: { name: argoplane-proxmox-ca, key: ca.crt }
     ui:
       image:
         repository: ghcr.io/pkalin/argoplane-proxmox-ui
