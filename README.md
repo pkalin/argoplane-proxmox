@@ -75,7 +75,7 @@ The Proxmox client verifies TLS against the configured CA or the system roots, h
 
 The backend serves `GET /api/v1/machine?namespace=&name=` and `GET /api/v1/cluster?namespace=&name=` behind Argo CD's extension proxy at `/extensions/proxmox/`. Give users the permission `p, role:developer, extensions, invoke, proxmox, allow`.
 
-The chart's ClusterRole for the backend comes from `rbac.rules` in the values: `get` on `applications.argoproj.io` and `get`, `list` on `proxmoxmachines.infrastructure.cluster.x-k8s.io`.
+The backend needs `get` on `applications.argoproj.io` in the Argo CD namespace and `get`, `list` on `proxmoxmachines.infrastructure.cluster.x-k8s.io` in the cluster. In the example values these are `rbac.namespacedRules` (a Role) and `rbac.rules` (a ClusterRole). If your Applications also live in other namespaces, list those in `APPLICATION_NAMESPACES` and move the Applications rule to `rbac.rules`.
 
 ## Development
 

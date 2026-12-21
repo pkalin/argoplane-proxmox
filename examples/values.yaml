@@ -32,10 +32,12 @@ extensions:
         repository: ghcr.io/pkalin/argoplane-proxmox-ui
         tag: "0.1.0"
     rbac:
-      rules:
+      # Read Applications in the Argo CD namespace only (a Role, not a ClusterRole).
+      namespacedRules:
         - apiGroups: ["argoproj.io"]
           resources: ["applications"]
           verbs: ["get"]
+      rules:
         - apiGroups: ["infrastructure.cluster.x-k8s.io"]
           resources: ["proxmoxmachines"]
           verbs: ["get", "list"]
