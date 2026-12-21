@@ -37,6 +37,8 @@ You need an ArgoPlane chart newer than 1.8.0: support for external extensions ([
 
 The backend has to run on the Cluster API management cluster, because it reads `infrastructure.cluster.x-k8s.io/v1alpha2` ProxmoxMachines from the local API server. If your cluster restricts egress, allow the backend to reach the Proxmox API port.
 
+Tested with Argo CD 3.6.6, the ArgoPlane chart from `main` at `e077892`, and a three-node Proxmox VE cluster running four CAPMOX workload clusters.
+
 ### Things to know
 
 - The CA goes in as `PROXMOX_CA_PEM` because the ArgoPlane chart cannot mount volumes yet ([#141](https://github.com/natrontech/argoplane/pull/141)). Give the ConfigMap a fixed name: with kustomize, set `disableNameSuffixHash: true`, or the reference breaks. The backend reads the CA and the token at startup, so restart it after changing either.
@@ -53,7 +55,7 @@ pveum user token add argoplane@pve argoplane --privsep 1
 pveum acl modify /pool/<pool> --roles ArgoPlaneVMAudit --tokens 'argoplane@pve!argoplane'
 ```
 
-Proxmox hides VMs the token cannot audit, so a VM outside the ACL shows as "Proxmox shows no VM with this ID to the read-only token". On a 403 the backend logs a warning with the API path.
+Repeat the last command for every pool that holds Cluster API machines, and again when you add a pool. Proxmox hides VMs the token cannot audit, so if a machine shows "Proxmox shows no VM with this ID to the read-only token" while its VM is running, a missing grant on its pool is the first thing to check. On a 403 the backend logs a warning with the API path.
 
 ## How a request is checked
 
