@@ -95,7 +95,7 @@ Applications outside the Argo CD namespace: list their namespaces in `APPLICATIO
 ## Security
 
 - The backend trusts the identity headers of Argo CD, so only `argocd-server` may reach it. The ArgoPlane chart restricts this with a NetworkPolicy (`networkPolicy.enabled`, on by default). It has no effect if your CNI does not enforce NetworkPolicies.
-- The requested namespace must belong to the calling Application, otherwise 403. As in ArgoPlane, access is per namespace: Applications that share one can see each other's machines there.
+- The requested namespace must be the destination of the calling Application or hold one of its synced resources, otherwise 403. As in ArgoPlane, access is per namespace: Applications that share one can see each other's machines there.
 - The VM ID comes from the ProxmoxMachine in the API server, never from the browser.
 - VM data is returned only if the VM's SMBIOS UUID matches `spec.providerID`.
 - Charts start when the ProxmoxMachine and its VM were created. Proxmox keeps history by VM ID, so older values can belong to an earlier VM with the same ID.

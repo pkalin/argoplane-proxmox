@@ -169,7 +169,8 @@ func (a *Authorizer) application(ctx context.Context, appNs, appName string) (*u
 }
 
 // allowedNamespaces is the Application's destination namespace plus every
-// namespace of its managed resources, except Argo CD's own Application CRs.
+// namespace in which it has a synced resource, except Argo CD's own Application
+// CRs. A resource that is not synced may exist only in Git.
 func (a *Authorizer) allowedNamespaces(ctx context.Context, appNs, appName string) (map[string]struct{}, error) {
 	app, err := a.application(ctx, appNs, appName)
 	if err != nil {
@@ -189,6 +190,9 @@ func (a *Authorizer) allowedNamespaces(ctx context.Context, appNs, appName strin
 			continue
 		}
 		if g, _ := m["group"].(string); g == "argoproj.io" {
+			continue
+		}
+		if status, _ := m["status"].(string); status != "Synced" {
 			continue
 		}
 		if ns, _ := m["namespace"].(string); ns != "" {
