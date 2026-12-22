@@ -113,7 +113,7 @@ cosign verify ghcr.io/pkalin/argoplane-proxmox-backend:0.1.0 \
 (cd ui && npm ci && npm test && npm run build)
 ```
 
-`ui/shared` is a copy of ArgoPlane's `extensions/shared`, which is not on npm. A `v*` tag builds and publishes both images.
+The UI uses ArgoPlane's components from [`@argoplane/shared`](https://www.npmjs.com/package/@argoplane/shared). A `v*` tag builds and publishes both images.
 
 ## License
 
