@@ -40,6 +40,58 @@ export interface ClusterView {
   truncated?: boolean;
 }
 
+export type HistoryRange = 'hour' | 'day' | 'week';
+
+// null is a gap: Proxmox recorded nothing.
+export interface HistoryPoint {
+  time: number;
+  cpu: number | null;
+  cpuPeak: number | null;
+  mem: number | null;
+  maxMem: number | null;
+  netIn: number | null;
+  netOut: number | null;
+  diskRead: number | null;
+  diskWrite: number | null;
+  memHost: number | null;
+  // Percent of time.
+  waitCPU: number | null;
+  waitMem: number | null;
+  waitDisk: number | null;
+}
+
+export interface HistoryView {
+  range: HistoryRange;
+  points: HistoryPoint[];
+  // Average and maximum over the whole range, by the name of the value.
+  stats?: Partial<Record<keyof HistoryPoint, { avg: number; max: number }>>;
+  error?: string;
+}
+
+// Values belong to the times of the ClusterHistoryView and are fractions.
+export interface MachineHistory {
+  name: string;
+  cpu: (number | null)[];
+  mem: (number | null)[];
+  error?: string;
+}
+
+export interface ClusterHistoryView {
+  range: HistoryRange;
+  times: number[];
+  machines: MachineHistory[];
+  truncated?: boolean;
+}
+
+// A resource and the Application it is shown in.
+export interface AppScope {
+  namespace: string;
+  name: string;
+  appNamespace: string;
+  appName: string;
+  project: string;
+}
+
 export interface ExtensionProps {
   resource: any;
   tree: any;

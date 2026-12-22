@@ -141,7 +141,9 @@ func run() error {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/machine", h.Machine)
+	mux.HandleFunc("GET /api/v1/machine/history", h.History)
 	mux.HandleFunc("GET /api/v1/cluster", h.Cluster)
+	mux.HandleFunc("GET /api/v1/cluster/history", h.ClusterHistory)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 
 	server := &http.Server{

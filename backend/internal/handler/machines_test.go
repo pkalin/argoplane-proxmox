@@ -66,11 +66,13 @@ func withProviderID(m *unstructured.Unstructured, pid any) *unstructured.Unstruc
 }
 
 type fakePVE struct {
-	mu        sync.Mutex // the Cluster view calls from several goroutines
-	calls     []string
-	uuid      map[int]string
-	configErr error
-	onConfig  func()
+	mu         sync.Mutex // the Cluster view calls from several goroutines
+	calls      []string
+	uuid       map[int]string
+	configErr  error
+	historyErr error
+	peaksErr   error
+	onConfig   func()
 	// deadlines holds the time left on the context of each call; 0 means none.
 	deadlines []time.Duration
 }
@@ -122,6 +124,14 @@ func (f *fakePVE) VMConfig(ctx context.Context, node string, vmid int) (map[stri
 		return nil, f.configErr
 	}
 	return map[string]any{"cores": float64(4), "sockets": float64(1), "smbios1": "uuid=" + f.uuid[vmid], "scsi0": "local-lvm:vm-1-disk-0,size=40G"}, nil
+}
+
+func (f *fakePVE) VMHistory(ctx context.Context, node string, _ int, timeframe, cf string) ([]proxmox.Sample, error) {
+	f.record(ctx, "history "+node+" "+timeframe+" "+cf)
+	if cf == proxmox.Max {
+		return nil, f.peaksErr
+	}
+	return []proxmox.Sample{{Time: 1700000000, CPU: num(0.5)}}, f.historyErr
 }
 
 func newHandler(t *testing.T, pve VMReader, opts ...Option) *Handler {
