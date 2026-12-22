@@ -15,8 +15,8 @@ import {
 import { fetchCluster } from '../api';
 import { ClusterView, ExtensionProps } from '../types';
 import { bytes, diskTotal, percent, stateLabel, uptime, vmStatus } from './format';
-import { linkableMachines } from '../nodeLink';
-import { MachineLink } from './MachineLink';
+import { CLUSTER, MACHINE, isPrevious, linkable } from '../nodeLink';
+import { NodeLink } from './NodeLink';
 import { Note } from './Note';
 
 const REFRESH_INTERVAL = 30_000;
@@ -32,7 +32,10 @@ export const ClusterPanel: React.FC<ExtensionProps> = ({ resource, tree, applica
   const appNamespace = application?.metadata?.namespace || 'argocd';
   const project = application?.spec?.project || 'default';
 
+  const previous = isPrevious(resource, CLUSTER);
+
   const load = React.useCallback((signal?: AbortSignal) => {
+    if (previous) return;
     if (!namespace || !name) {
       setLoading(false);
       return;
@@ -45,7 +48,7 @@ export const ClusterPanel: React.FC<ExtensionProps> = ({ resource, tree, applica
       })
       .catch((e) => { if (!signal?.aborted) setError(e.message); })
       .finally(() => { if (!signal?.aborted) setLoading(false); });
-  }, [namespace, name, appNamespace, appName, project]);
+  }, [previous, namespace, name, appNamespace, appName, project]);
 
   React.useEffect(() => {
     const c = new AbortController();
@@ -56,9 +59,9 @@ export const ClusterPanel: React.FC<ExtensionProps> = ({ resource, tree, applica
 
   useVisibleInterval(load, REFRESH_INTERVAL);
 
-  if (loading && !data) return <Loading />;
+  if (previous || (loading && !data)) return <Loading />;
   const machines = data?.machines || [];
-  const linkable = linkableMachines(tree, namespace);
+  const openable = linkable(tree, MACHINE, namespace);
   return (
     <div style={panel}>
       {error && <Note error>{error}</Note>}
@@ -69,7 +72,7 @@ export const ClusterPanel: React.FC<ExtensionProps> = ({ resource, tree, applica
         <DataTable columns={['Machine', 'VM ID', 'State', 'Host', 'vCPU', 'CPU used', 'Memory', 'Disks', 'Uptime']}>
           {machines.map((m) => (
             <tr key={m.name} title={m.error || ''}>
-              <Cell>{linkable.has(m.name) ? <MachineLink namespace={m.namespace} name={m.name} /> : m.name}</Cell>
+              <Cell>{openable.has(m.name) ? <NodeLink kind={MACHINE} namespace={m.namespace} name={m.name} /> : m.name}</Cell>
               <Cell>{m.vmid ?? '-'}</Cell>
               <Cell><StatusBadge status={vmStatus(m)} label={stateLabel(m)} /></Cell>
               <Cell>{m.node || m.expectedNode || '-'}</Cell>

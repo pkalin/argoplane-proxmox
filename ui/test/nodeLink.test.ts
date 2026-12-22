@@ -1,26 +1,26 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { linkableMachines, machineUrl } from '../src/nodeLink.ts';
+import { CLUSTER, MACHINE, clusterOf, isPrevious, linkable, nodeUrl } from '../src/nodeLink.ts';
 
 const group = 'infrastructure.cluster.x-k8s.io';
 
 test('only ProxmoxMachines of the namespace that are in the tree get a link', () => {
-  const got = linkableMachines({
+  const got = linkable({
     nodes: [
       { group, kind: 'ProxmoxMachine', namespace: 'a', name: 'm1' },
       { group, kind: 'ProxmoxMachine', namespace: 'b', name: 'other-namespace' },
       { group: 'cluster.x-k8s.io', kind: 'Machine', namespace: 'a', name: 'other-kind' },
     ],
     orphanedNodes: [{ group, kind: 'ProxmoxMachine', namespace: 'a', name: 'm2' }],
-  }, 'a');
+  }, MACHINE, 'a');
   assert.deepEqual([...got], ['m1', 'm2']);
-  assert.equal(linkableMachines(undefined, 'a').size, 0);
+  assert.equal(linkable(undefined, MACHINE, 'a').size, 0);
 });
 
 test('the link selects the machine and keeps path, tab and view', () => {
-  const url = machineUrl(
+  const url = nodeUrl(
     { pathname: '/argo/applications/argocd/clusters', search: '?view=tree&node=cluster.x-k8s.io%2FCluster%2Fa%2Fc%2F0&tab=extension-0' },
-    'a', 'm1',
+    MACHINE, 'a', 'm1',
   );
   const [path, search] = url.split('?');
   const q = new URLSearchParams(search);
@@ -28,4 +28,20 @@ test('the link selects the machine and keeps path, tab and view', () => {
   assert.equal(q.get('node'), `${group}/ProxmoxMachine/a/m1/0`);
   assert.equal(q.get('tab'), 'extension-0');
   assert.equal(q.get('view'), 'tree');
+});
+
+test('a machine links back to its cluster only if Argo CD can open it', () => {
+  const machine = { kind: 'ProxmoxMachine', metadata: { namespace: 'a', labels: { 'cluster.x-k8s.io/cluster-name': 'c' } } };
+  const cluster = { group: 'cluster.x-k8s.io', kind: 'Cluster', namespace: 'a', name: 'c' };
+  assert.equal(clusterOf(machine, { nodes: [cluster] }), 'c');
+  assert.equal(clusterOf(machine, { nodes: [{ ...cluster, namespace: 'b' }] }), undefined);
+  assert.equal(clusterOf({ kind: 'ProxmoxMachine', metadata: { namespace: 'a' } }, { nodes: [cluster] }), undefined);
+  assert.equal(clusterOf(undefined, undefined), undefined);
+});
+
+test('a resource of another kind is the previous one', () => {
+  assert.equal(isPrevious({ kind: 'Cluster' }, MACHINE), true);
+  assert.equal(isPrevious({ kind: 'ProxmoxMachine' }, CLUSTER), true);
+  assert.equal(isPrevious({ kind: 'Cluster' }, CLUSTER), false);
+  assert.equal(isPrevious(undefined, CLUSTER), false);
 });

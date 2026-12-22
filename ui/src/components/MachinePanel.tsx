@@ -20,6 +20,8 @@ import {
 import { fetchMachine } from '../api';
 import { ExtensionProps, MachineView } from '../types';
 import { bytes, diskTotal, percent, stateLabel, uptime, vmStatus } from './format';
+import { CLUSTER, MACHINE, clusterOf, isPrevious } from '../nodeLink';
+import { NodeLink } from './NodeLink';
 import { Note } from './Note';
 
 const REFRESH_INTERVAL = 30_000;
@@ -85,7 +87,7 @@ export const MachineDetails: React.FC<{ m: MachineView }> = ({ m }) => {
   );
 };
 
-export const MachinePanel: React.FC<ExtensionProps> = ({ resource, application }) => {
+export const MachinePanel: React.FC<ExtensionProps> = ({ resource, tree, application }) => {
   const [data, setData] = React.useState<MachineView | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -96,7 +98,10 @@ export const MachinePanel: React.FC<ExtensionProps> = ({ resource, application }
   const appNamespace = application?.metadata?.namespace || 'argocd';
   const project = application?.spec?.project || 'default';
 
+  const previous = isPrevious(resource, MACHINE);
+
   const load = React.useCallback((signal?: AbortSignal) => {
+    if (previous) return;
     if (!namespace || !name) {
       setLoading(false);
       return;
@@ -109,7 +114,7 @@ export const MachinePanel: React.FC<ExtensionProps> = ({ resource, application }
       })
       .catch((e) => { if (!signal?.aborted) setError(e.message); })
       .finally(() => { if (!signal?.aborted) setLoading(false); });
-  }, [namespace, name, appNamespace, appName, project]);
+  }, [previous, namespace, name, appNamespace, appName, project]);
 
   React.useEffect(() => {
     const c = new AbortController();
@@ -120,9 +125,15 @@ export const MachinePanel: React.FC<ExtensionProps> = ({ resource, application }
 
   useVisibleInterval(load, REFRESH_INTERVAL);
 
-  if (loading && !data) return <Loading />;
+  if (previous || (loading && !data)) return <Loading />;
+  const cluster = clusterOf(resource, tree);
   return (
     <div style={panel}>
+      {cluster && (
+        <div style={{ marginBottom: spacing[3], fontSize: fontSize.sm }}>
+          <NodeLink kind={CLUSTER} namespace={namespace} name={cluster}>&larr; Cluster {cluster}</NodeLink>
+        </div>
+      )}
       {error && <Note error>{error}</Note>}
       {data ? <MachineDetails m={data} /> : !error && <EmptyState message="No data" />}
     </div>

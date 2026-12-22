@@ -10,24 +10,45 @@ export interface Tree {
   orphanedNodes?: TreeNode[];
 }
 
-const GROUP = 'infrastructure.cluster.x-k8s.io';
-const KIND = 'ProxmoxMachine';
+export interface Kind {
+  group: string;
+  kind: string;
+}
 
-// The names of the ProxmoxMachines of one namespace that Argo CD can open: it
+export const MACHINE: Kind = { group: 'infrastructure.cluster.x-k8s.io', kind: 'ProxmoxMachine' };
+export const CLUSTER: Kind = { group: 'cluster.x-k8s.io', kind: 'Cluster' };
+
+const CLUSTER_NAME_LABEL = 'cluster.x-k8s.io/cluster-name';
+
+// The names of the resources of one kind and namespace that Argo CD can open: it
 // looks the selected node up in the resource tree and shows nothing for others.
-export function linkableMachines(tree: Tree | undefined, namespace: string): Set<string> {
+export function linkable(tree: Tree | undefined, { group, kind }: Kind, namespace: string): Set<string> {
   const nodes = [...(tree?.nodes || []), ...(tree?.orphanedNodes || [])];
   return new Set(
-    nodes.filter((n) => n.group === GROUP && n.kind === KIND && n.namespace === namespace).map((n) => n.name),
+    nodes.filter((n) => n.group === group && n.kind === kind && n.namespace === namespace).map((n) => n.name),
   );
+}
+
+// The Cluster a ProxmoxMachine belongs to, if Argo CD can open it.
+export function clusterOf(resource: any, tree: Tree | undefined): string | undefined {
+  const name = resource?.metadata?.labels?.[CLUSTER_NAME_LABEL];
+  return name && linkable(tree, CLUSTER, resource.metadata.namespace || '').has(name) ? name : undefined;
+}
+
+// Right after a link is followed, Argo CD renders the tab of the new resource
+// with the previous one still in `resource`.
+export function isPrevious(resource: any, { kind }: Kind): boolean {
+  return !!resource?.kind && resource.kind !== kind;
 }
 
 // The current page with another resource selected. Everything else in the query
 // stays, including `tab`: ArgoPlane is normally the same tab on both kinds.
-export function machineUrl(location: { pathname: string; search: string }, namespace: string, name: string): string {
+export function nodeUrl(
+  location: { pathname: string; search: string }, { group, kind }: Kind, namespace: string, name: string,
+): string {
   const q = new URLSearchParams(location.search);
   // group/kind/namespace/name/container index
-  q.set('node', `${GROUP}/${KIND}/${namespace}/${name}/0`);
+  q.set('node', `${group}/${kind}/${namespace}/${name}/0`);
   return `${location.pathname}?${q}`;
 }
 
