@@ -6,17 +6,21 @@
 
 Shows the [Proxmox VE](https://www.proxmox.com/) VM behind each [Cluster API](https://cluster-api.sigs.k8s.io/) `ProxmoxMachine` ([CAPMOX](https://github.com/ionos-cloud/cluster-api-provider-proxmox)) in the [Argo CD](https://argo-cd.readthedocs.io/) UI. It is an add-on for [ArgoPlane](https://github.com/natrontech/argoplane), a set of Argo CD UI extensions, and does not work without it.
 
-On a `Cluster`, all its machines, each linked to its own tab:
+## Features
+
+**`Cluster`: all its machines in one table.** VM ID, state, Proxmox host, vCPU, CPU and memory in use, disks and uptime, up to 50 machines. A machine that cannot be read stays in the list with the reason. Click a name to open that machine if it is part of the same Application; the browser's back button returns to the cluster.
 
 ![Proxmox VMs tab of a Cluster](docs/cluster.png)
 
-On a `ProxmoxMachine`, its VM:
+**`ProxmoxMachine`: its VM.** The same values plus pool, tags and each disk with its storage. A notice appears when Proxmox runs the VM on another host than the ProxmoxMachine records, for example after a live migration.
 
 ![Proxmox tab of a ProxmoxMachine](docs/machine.png)
 
 (Sample data.)
 
-Read-only: `GET` requests only, with a `VM.Audit` token. No VM actions (start, stop, console).
+- Live values, refreshed every 30 seconds while the tab is visible.
+- Read-only: `GET` requests only, with a `VM.Audit` token. No VM actions (start, stop, console).
+- Users see only the VMs of namespaces their Application manages, see [Security](#security).
 
 ## Requirements
 
@@ -24,7 +28,7 @@ Read-only: `GET` requests only, with a `VM.Audit` token. No VM actions (start, s
 - The backend runs on the Cluster API management cluster and can reach the Proxmox API (8006)
 - CAPMOX with `infrastructure.cluster.x-k8s.io/v1alpha2`
 
-Tested with Argo CD 3.6.6, ArgoPlane chart `main` at `e077892`, three Proxmox VE nodes, four workload clusters.
+Tested with Argo CD 3.6.7, ArgoPlane chart `main` at `e077892`, three Proxmox VE nodes, four workload clusters.
 
 ## Install
 
