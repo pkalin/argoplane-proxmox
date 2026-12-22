@@ -2,6 +2,32 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.2.0] - 2026-12-22
+
+### Added
+
+- Map of the Proxmox hosts in the `Cluster` tab, with state, memory and CPU of every machine ([#15](https://github.com/pkalin/argoplane-proxmox/pull/15))
+- Charts for the last hour, 24 hours or 7 days: CPU and memory of all machines in the `Cluster` tab; CPU, memory, network, disk and time spent waiting for the host in the `ProxmoxMachine` tab. The last one and the memory taken on the host need Proxmox VE 9. ([#15](https://github.com/pkalin/argoplane-proxmox/pull/15))
+- Role or MachineDeployment of each machine, totals of the cluster, and a warning when several control plane machines share a host whose loss would take the majority ([#14](https://github.com/pkalin/argoplane-proxmox/pull/14))
+- Link from a machine back to its cluster ([#13](https://github.com/pkalin/argoplane-proxmox/pull/13))
+- The backend logs how long each request took ([#17](https://github.com/pkalin/argoplane-proxmox/pull/17))
+
+### Changed
+
+- At most 10 calls to Proxmox run at once, for all users together ([#17](https://github.com/pkalin/argoplane-proxmox/pull/17))
+- Machines with problems come first in the `Cluster` tab ([#14](https://github.com/pkalin/argoplane-proxmox/pull/14))
+- The UI image runs as a non-root user ([#11](https://github.com/pkalin/argoplane-proxmox/pull/11))
+
+### Fixed
+
+- A tab no longer shows the previous machine or cluster, or a short 404, after a click on another one ([#13](https://github.com/pkalin/argoplane-proxmox/pull/13), [#16](https://github.com/pkalin/argoplane-proxmox/pull/16))
+- Clusters with more than 50 machines keep their control plane in the list, and the notice about the cut is at the top ([#16](https://github.com/pkalin/argoplane-proxmox/pull/16))
+- A rollout of the backend no longer cuts off requests that take longer than 5 seconds ([#17](https://github.com/pkalin/argoplane-proxmox/pull/17))
+- `APPLICATION_NAMESPACES` with only commas no longer allows every namespace ([#17](https://github.com/pkalin/argoplane-proxmox/pull/17))
+- The release scans the arm64 images too, not only amd64 ([#11](https://github.com/pkalin/argoplane-proxmox/pull/11))
+
+No new Proxmox permission is needed: `VM.Audit` covers the charts.
+
 ## [0.1.0] - 2026-12-22
 
 First release.
@@ -12,4 +38,5 @@ First release.
 - `Cluster` tab: all machines of a cluster, each linked to its `ProxmoxMachine` ([#6](https://github.com/pkalin/argoplane-proxmox/pull/6), [#8](https://github.com/pkalin/argoplane-proxmox/pull/8))
 - Images for amd64 and arm64, signed with cosign, with SBOM and SLSA provenance
 
+[0.2.0]: https://github.com/pkalin/argoplane-proxmox/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/pkalin/argoplane-proxmox/releases/tag/v0.1.0
