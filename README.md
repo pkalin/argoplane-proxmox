@@ -32,12 +32,13 @@ Tested with Argo CD 3.6.7, ArgoPlane chart `main` at `e077892`, three Proxmox VE
 
 ## Install
 
-1. Create a Proxmox token. Do not reuse the CAPMOX token, it can delete VMs. Run the last command for every pool with Cluster API machines:
+1. Create a Proxmox token. Do not reuse the CAPMOX token, it can delete VMs. Run the last two commands for every pool with Cluster API machines. Both are needed, because a token never has more rights than its user:
 
    ```bash
    pveum role add ArgoPlaneVMAudit --privs VM.Audit
    pveum user add argoplane@pve
    pveum user token add argoplane@pve argoplane --privsep 1
+   pveum acl modify /pool/<pool> --roles ArgoPlaneVMAudit --users argoplane@pve
    pveum acl modify /pool/<pool> --roles ArgoPlaneVMAudit --tokens 'argoplane@pve!argoplane'
    ```
 
@@ -66,7 +67,7 @@ Tested with Argo CD 3.6.7, ArgoPlane chart `main` at `e077892`, three Proxmox VE
 
 | Problem | Cause |
 |---------|-------|
-| "Proxmox shows no VM with this ID to the read-only token" | No grant on the VM's pool, or the VM is gone |
+| "Proxmox shows no VM with this ID to the read-only token" | The user or the token has no grant on the VM's pool, or the VM is gone |
 | "UUID differs from providerID" | Proxmox reused the VM ID for another VM |
 | "application deploys to a cluster this backend does not serve" | The Application's destination differs from `CLUSTER_NAME` and `CLUSTER_SERVER` |
 | New CA or token has no effect | Both are read at startup, restart the backend |
