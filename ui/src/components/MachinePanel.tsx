@@ -15,7 +15,6 @@ import {
   colors,
   fonts,
   fontSize,
-  useVisibleInterval,
 } from '@argoplane/shared';
 import { fetchMachine } from '../api';
 import { ExtensionProps, MachineView } from '../types';
@@ -23,6 +22,7 @@ import { diskTotal, movedFrom, vmStatus } from '../overview';
 import { bytes, percent, stateLabel, uptime } from './format';
 import { CLUSTER, MACHINE, clusterOf, isPrevious, scopeKey } from '../nodeLink';
 import { History } from './History';
+import { usePolling } from '../usePolling';
 import { NodeLink } from './NodeLink';
 import { Note } from './Note';
 
@@ -109,30 +109,23 @@ const Panel: React.FC<ExtensionProps> = ({ resource, tree, application }) => {
 
   const previous = isPrevious(resource, MACHINE);
 
-  const load = React.useCallback((signal?: AbortSignal) => {
+  const load = React.useCallback(async (signal: AbortSignal) => {
     if (previous) return;
     if (!namespace || !name) {
       setLoading(false);
       return;
     }
-    fetchMachine(namespace, name, appNamespace, appName, project, signal)
+    await fetchMachine(namespace, name, appNamespace, appName, project, signal)
       .then((v) => {
-        if (signal?.aborted) return;
+        if (signal.aborted) return;
         setData(v);
         setError(null);
       })
-      .catch((e) => { if (!signal?.aborted) setError(e.message); })
-      .finally(() => { if (!signal?.aborted) setLoading(false); });
+      .catch((e) => { if (!signal.aborted) setError(e.message); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
   }, [previous, namespace, name, appNamespace, appName, project]);
 
-  React.useEffect(() => {
-    const c = new AbortController();
-    setLoading(true);
-    load(c.signal);
-    return () => c.abort();
-  }, [load]);
-
-  useVisibleInterval(load, REFRESH_INTERVAL);
+  usePolling(load, REFRESH_INTERVAL);
 
   if (previous || (loading && !data)) return <Loading />;
   const cluster = clusterOf(resource, tree);
@@ -146,7 +139,7 @@ const Panel: React.FC<ExtensionProps> = ({ resource, tree, application }) => {
       {error && <Note error>{error}</Note>}
       {data ? (
         <MachineDetails m={data}>
-          <History namespace={namespace} name={name}
+          <History key={data.providerID} namespace={namespace} name={name}
             appNamespace={appNamespace} appName={appName} project={project} />
         </MachineDetails>
       ) : !error && <EmptyState message="No data" />}

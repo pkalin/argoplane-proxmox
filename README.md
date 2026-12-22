@@ -99,7 +99,7 @@ Applications outside the Argo CD namespace: list their namespaces in `APPLICATIO
 - VM data is returned only if the VM's SMBIOS UUID matches `spec.providerID`.
 - Charts start when the ProxmoxMachine and its VM were created. Proxmox keeps history by VM ID, so older values can belong to an earlier VM with the same ID.
 - TLS is always verified and redirects are not followed.
-- At most 10 calls to Proxmox run at once, for all users together.
+- At most 10 calls to Proxmox run at once per backend pod, for all users together.
 
 Images are signed with cosign and carry an SBOM and SLSA provenance:
 

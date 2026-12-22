@@ -52,5 +52,7 @@ test('a panel is new for every resource and Application', () => {
   });
   assert.equal(at('Cluster', 'c', 'x'), at('Cluster', 'c', 'x'));
   assert.equal(new Set([at('Cluster', 'c', 'x'), at('Cluster', 'd', 'x'), at('Cluster', 'c', 'y'), at('ProxmoxMachine', 'c', 'x')]).size, 4);
+  const uid = (u: string) => scopeKey({ resource: { kind: 'Cluster', metadata: { namespace: 'a', name: 'c', uid: u } } });
+  assert.notEqual(uid('1'), uid('2'));
   assert.equal(scopeKey({}), scopeKey({ resource: undefined }));
 });

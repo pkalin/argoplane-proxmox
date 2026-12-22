@@ -58,8 +58,9 @@ export function navigate(url: string): void {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
-// Identifies what a panel shows: the resource and the Application around it.
+// Identifies what a panel shows: the resource and the Application around it. The
+// UID tells a resource from an earlier one with the same name.
 export function scopeKey({ resource, application }: { resource?: any; application?: any }): string {
-  const id = (o: any) => [o?.kind, o?.metadata?.namespace, o?.metadata?.name].join('/');
+  const id = (o: any) => [o?.kind, o?.metadata?.namespace, o?.metadata?.name, o?.metadata?.uid].join('/');
   return `${id(resource)} ${id(application)}`;
 }

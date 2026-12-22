@@ -32,8 +32,8 @@ export const ClusterCharts: React.FC<FocusProps & { cluster: string; view: Clust
   // A machine has the same color in both charts.
   const names = [...new Set([...lines.cpu, ...lines.mem].flatMap((l) => l.name || []))].sort();
   const series = (ls: MachineLine[]) => ls.map((l) => (l.name
-    ? { id: l.name, label: shortName(cluster, l.name), color: PALETTE[names.indexOf(l.name) % PALETTE.length], values: l.values }
-    : { label: `average of ${l.others} others`, color: colors.gray400, values: l.values, dashed: true }));
+    ? { id: l.name, label: shortName(cluster, l.name), color: PALETTE[names.indexOf(l.name) % PALETTE.length], values: l.values, avg: l.avg }
+    : { label: `average of ${l.others} others`, color: colors.gray400, values: l.values, avg: l.avg, dashed: true }));
   const shared = {
     times: view.times, range: view.range, hover, onHover: setHover, format: share, many: true,
     // The shared average has no machine to bring out elsewhere in the tab.
@@ -53,18 +53,22 @@ export const ClusterHistory: React.FC<AppScope & FocusProps> = ({ namespace, nam
     [namespace, name, appNamespace, appName, project],
   );
   const { range, setRange, data, error } = useHistory(fetcher, REFRESH_INTERVAL);
-  const missing = data?.machines.filter((m) => m.error) || [];
+  // Machines without history, by reason.
+  const missing = new Map<string, string[]>();
+  data?.machines.forEach((m) => {
+    if (m.error) missing.set(m.error, [...(missing.get(m.error) || []), shortName(name, m.name)]);
+  });
   return (
     <div style={{ margin: `${spacing[6]}px 0 0` }}>
       <SectionHeader title="HISTORY" action={<RangePicker range={range} onChange={setRange} />} />
       {error && <Note error>{error}</Note>}
       {data && <ClusterCharts cluster={name} view={data} focus={focus} onFocus={onFocus} />}
       {data && <MemoryHint />}
-      {missing.length > 0 && (
-        <div style={{ marginTop: spacing[2], fontSize: fontSize.xs, fontFamily: fonts.mono, color: colors.gray500 }}>
-          No history for {missing.map((m) => shortName(name, m.name)).join(', ')}
+      {[...missing].map(([reason, names]) => (
+        <div key={reason} style={{ marginTop: spacing[2], fontSize: fontSize.xs, fontFamily: fonts.mono, color: colors.gray500 }}>
+          No history for {names.join(', ')}: {reason}
         </div>
-      )}
+      ))}
       {!data && !error && <Loading />}
     </div>
   );

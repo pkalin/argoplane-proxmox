@@ -85,6 +85,13 @@ func TestAlign(t *testing.T) {
 	if len(machines[2].CPU) != 2 || machines[2].CPU[0] != nil {
 		t.Errorf("machine 2: %v", machines[2].CPU)
 	}
+	// Three samples in one step and one in the next: (1+1+1+5)/4, not (1+5)/2.
+	unevenRows := [][]proxmox.Sample{{{Time: 60, CPU: num(1)}, {Time: 80, CPU: num(1)}, {Time: 100, CPU: num(1)}, {Time: 120, CPU: num(5)}}}
+	uneven := make([]MachineHistory, len(unevenRows))
+	align(unevenRows, 60, uneven)
+	if uneven[0].CPUAvg == nil || *uneven[0].CPUAvg != 2 || uneven[0].MemAvg != nil {
+		t.Errorf("averages %v %v", uneven[0].CPUAvg, uneven[0].MemAvg)
+	}
 	if times := align(nil, 60, nil); times == nil || len(times) != 0 {
 		t.Errorf("no machines: %v", times)
 	}

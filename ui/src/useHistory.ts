@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { useVisibleInterval } from '@argoplane/shared';
+import { usePolling } from './usePolling';
 import { HistoryRange } from './types';
 
 // Loads the history of the chosen range and keeps it fresh. `fetcher` must be
@@ -11,24 +11,18 @@ export function useHistory<T extends { range: HistoryRange }>(
   const [data, setData] = React.useState<T | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
-  const load = React.useCallback((signal?: AbortSignal) => {
+  const load = React.useCallback((signal: AbortSignal) =>
     fetcher(range, signal)
       .then((v) => {
-        if (signal?.aborted) return;
+        if (signal.aborted) return;
         setData(v);
         setError(null);
       })
-      .catch((e) => { if (!signal?.aborted) setError(e.message); });
-  }, [fetcher, range]);
+      .catch((e) => { if (!signal.aborted) setError(e.message); }),
+  [fetcher, range]);
 
-  React.useEffect(() => {
-    const c = new AbortController();
-    setError(null);
-    load(c.signal);
-    return () => c.abort();
-  }, [load]);
-
-  useVisibleInterval(load, interval);
+  React.useEffect(() => setError(null), [load]);
+  usePolling(load, interval);
 
   // Values of the old range stay out of sight until the new ones are here.
   return { range, setRange, data: data?.range === range ? data : null, error };

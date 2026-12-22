@@ -16,9 +16,13 @@ var clusterSteps = map[string]int64{"hour": 60, "day": 720, "week": 3600}
 type MachineHistory struct {
 	Name string `json:"name"`
 	// CPU is a fraction of the machine's vCPUs, Mem of its memory.
-	CPU   []*float64 `json:"cpu"`
-	Mem   []*float64 `json:"mem"`
-	Error string     `json:"error,omitempty"`
+	CPU []*float64 `json:"cpu"`
+	Mem []*float64 `json:"mem"`
+	// The averages of all samples. The points do not weigh the same: a new
+	// machine can have a single sample in its first one.
+	CPUAvg *float64 `json:"cpuAvg"`
+	MemAvg *float64 `json:"memAvg"`
+	Error  string   `json:"error,omitempty"`
 }
 
 // ClusterHistoryView holds the charts of a Cluster API cluster.
@@ -101,7 +105,9 @@ func align(rows [][]proxmox.Sample, step int64, machines []MachineHistory) []int
 				mem.add(i, *s.Mem / *s.MaxMem)
 			}
 		}
-		machines[m].CPU, machines[m].Mem = cpu.values(), mem.values()
+		line := &machines[m]
+		line.CPU, line.CPUAvg = cpu.values(), cpu.overall()
+		line.Mem, line.MemAvg = mem.values(), mem.overall()
 	}
 	return times
 }
@@ -129,4 +135,19 @@ func (m means) values() []*float64 {
 		}
 	}
 	return out
+}
+
+// overall returns the average of everything added, nil without values.
+func (m means) overall() *float64 {
+	var sum float64
+	var n int
+	for i := range m.n {
+		sum += m.sum[i]
+		n += m.n[i]
+	}
+	if n == 0 {
+		return nil
+	}
+	sum /= float64(n)
+	return &sum
 }

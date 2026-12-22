@@ -71,19 +71,21 @@ export interface MachineLine {
   name?: string;
   others?: number;
   values: Value[];
+  avg: number;
 }
 
 // The lines of a cluster chart. More than `limit` + 1 machines would be a
 // tangle, so only the busiest `limit` get a line and the rest share one.
 export function machineLines(machines: MachineHistory[], metric: 'cpu' | 'mem', limit = 5): MachineLine[] {
   const known = machines
-    .map((m) => ({ name: m.name, values: m[metric], avg: stats(m[metric])?.avg }))
-    .filter((m) => m.avg !== undefined);
-  if (known.length <= limit + 1) return known.map(({ name, values }) => ({ name, values }));
-  const ranked = [...known].sort((a, b) => b.avg! - a.avg!);
+    .map((m) => ({ name: m.name, values: m[metric], avg: m[`${metric}Avg`] }))
+    .filter((m): m is typeof m & { avg: number } => m.avg !== null);
+  if (known.length <= limit + 1) return known;
+  const ranked = [...known].sort((a, b) => b.avg - a.avg);
   const rest = ranked.slice(limit);
   return [
-    ...ranked.slice(0, limit).map(({ name, values }) => ({ name, values })),
-    { others: rest.length, values: rest[0].values.map((_, i) => stats(rest.map((m) => m.values[i]))?.avg ?? null) },
+    ...ranked.slice(0, limit),
+    // Every machine counts the same, as in the values.
+    { others: rest.length, avg: stats(rest.map((m) => m.avg))!.avg, values: rest[0].values.map((_, i) => stats(rest.map((m) => m.values[i]))?.avg ?? null) },
   ];
 }
