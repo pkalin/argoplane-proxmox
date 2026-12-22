@@ -155,6 +155,14 @@ func TestSinceDropsASingleRow(t *testing.T) {
 	}
 }
 
+func TestPeaksOutsideTheRowsAreDropped(t *testing.T) {
+	rows := []proxmox.Sample{{Time: 60, CPU: num(0.1)}, {Time: 120, CPU: num(0.2)}}
+	peaks := matching(rows, []proxmox.Sample{{Time: 0, CPU: num(0.9)}, {Time: 60, CPU: num(0.5)}, {Time: 180, CPU: num(1)}})
+	if got := summarize(rows, peaks)["cpu"].Max; got != 0.5 {
+		t.Errorf("maximum %v, want the 0.5 the chart shows", got)
+	}
+}
+
 func TestSummarizeUsesEveryRow(t *testing.T) {
 	rows := []proxmox.Sample{{NetIn: num(600), CPU: num(0.1)}, {NetIn: num(0), CPU: num(0.3)}, {}, {NetIn: num(0)}}
 	got := summarize(rows, []proxmox.Sample{{CPU: num(0.9)}, {}})

@@ -9,7 +9,6 @@ import {
   Cell,
   panel,
   colors,
-  useVisibleInterval,
 } from '@argoplane/shared';
 import { fetchCluster } from '../api';
 import { ClusterView, ExtensionProps } from '../types';
@@ -19,6 +18,7 @@ import { CLUSTER, MACHINE, isPrevious, linkable, scopeKey } from '../nodeLink';
 import { ClusterHistory } from './ClusterHistory';
 import { HostMap } from './HostMap';
 import { Meter } from './Meter';
+import { usePolling } from '../usePolling';
 import { NodeLink } from './NodeLink';
 import { Note } from './Note';
 
@@ -43,30 +43,23 @@ const Panel: React.FC<ExtensionProps> = ({ resource, tree, application }) => {
 
   const previous = isPrevious(resource, CLUSTER);
 
-  const load = React.useCallback((signal?: AbortSignal) => {
+  const load = React.useCallback(async (signal: AbortSignal) => {
     if (previous) return;
     if (!namespace || !name) {
       setLoading(false);
       return;
     }
-    fetchCluster(namespace, name, appNamespace, appName, project, signal)
+    await fetchCluster(namespace, name, appNamespace, appName, project, signal)
       .then((v) => {
-        if (signal?.aborted) return;
+        if (signal.aborted) return;
         setData(v);
         setError(null);
       })
-      .catch((e) => { if (!signal?.aborted) setError(e.message); })
-      .finally(() => { if (!signal?.aborted) setLoading(false); });
+      .catch((e) => { if (!signal.aborted) setError(e.message); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
   }, [previous, namespace, name, appNamespace, appName, project]);
 
-  React.useEffect(() => {
-    const c = new AbortController();
-    setLoading(true);
-    load(c.signal);
-    return () => c.abort();
-  }, [load]);
-
-  useVisibleInterval(load, REFRESH_INTERVAL);
+  usePolling(load, REFRESH_INTERVAL);
 
   if (previous || (loading && !data)) return <Loading />;
   const machines = sortMachines(data?.machines || []);
@@ -94,9 +87,8 @@ const Panel: React.FC<ExtensionProps> = ({ resource, tree, application }) => {
       {machines.length > 0 && (
         <HostMap cluster={name} machines={machines} placement={hosts} openable={openable} focus={focus} onFocus={setFocus} />
       )}
-      {machines.length === 0 ? (
-        <EmptyState message="No ProxmoxMachines carry this cluster's name" />
-      ) : (
+      {data && machines.length === 0 && <EmptyState message="No ProxmoxMachines carry this cluster's name" />}
+      {machines.length > 0 && (
         <DataTable columns={['Machine', 'Role', 'VM ID', 'State', 'Host', 'CPU used', 'Memory', 'Disks', 'Uptime']}>
           {machines.map((m) => (
             <tr key={m.name} title={m.error || ''} onMouseEnter={() => setFocus(m.name)} onMouseLeave={() => setFocus(null)}
@@ -108,7 +100,7 @@ const Panel: React.FC<ExtensionProps> = ({ resource, tree, application }) => {
               <Cell>
                 {m.node || m.expectedNode || '-'}
                 {movedFrom(m) && (
-                  <span style={{ color: colors.gray400 }} title="The ProxmoxMachine still records the old host">
+                  <span style={{ color: colors.gray500 }} title="The ProxmoxMachine still records the old host">
                     {' '}(from {movedFrom(m)})
                   </span>
                 )}

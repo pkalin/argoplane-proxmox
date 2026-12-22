@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { colors, fonts, fontSize, radius, spacing } from '@argoplane/shared';
-import { Stats, Value, linePath, nearest, stats, ticks, top } from '../history';
+import { Stats, Value, linePath, nearest, ticks, top } from '../history';
 import { HistoryRange } from '../types';
 
 export interface Series {
@@ -11,6 +11,8 @@ export interface Series {
   values: Value[];
   // Shown below the chart. The points alone would miss short spikes.
   stats?: Stats;
+  // For the legend below a chart with many lines.
+  avg?: number;
   // A line that helps to read the others.
   aid?: boolean;
   dashed?: boolean;
@@ -156,7 +158,7 @@ export const LineChart: React.FC<Props> = ({ title, times, series: all, range, f
       </div>
       <div style={many ? { ...footer, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))' } : footer}>
         {many && series.map((s) => {
-          const v = at === null ? stats(s.values)?.avg ?? null : s.values[at];
+          const v = at === null ? s.avg ?? null : s.values[at];
           return (
             <span key={idOf(s)} tabIndex={0}
               onMouseEnter={() => onFocus?.(idOf(s))} onMouseLeave={() => onFocus?.(null)}
@@ -164,7 +166,7 @@ export const LineChart: React.FC<Props> = ({ title, times, series: all, range, f
               style={{ ...legend, opacity: Math.max(opacity(s), 0.4), cursor: 'default' }}>
               <span style={{ width: 8, height: 8, background: s.color, display: 'inline-block' }} />
               {s.label}
-              <span style={{ whiteSpace: 'pre', color: colors.gray400 }}>{(v === null ? '-' : format(v)).padStart(6)}{at === null && ' avg'}</span>
+              <span style={{ whiteSpace: 'pre', color: colors.gray500 }}>{(v === null ? '-' : format(v)).padStart(6)}{at === null && ' avg'}</span>
             </span>
           );
         })}
@@ -193,4 +195,4 @@ const footer: React.CSSProperties = {
   display: 'flex', flexWrap: 'wrap', columnGap: spacing[4], marginTop: spacing[2],
   fontSize: fontSize.xs, fontFamily: fonts.mono, color: colors.gray500,
 };
-const axis: React.CSSProperties = { fontSize: 10, fontFamily: fonts.mono, fill: colors.gray400 };
+const axis: React.CSSProperties = { fontSize: 10, fontFamily: fonts.mono, fill: colors.gray500 };

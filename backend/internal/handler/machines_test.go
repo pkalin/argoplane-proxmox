@@ -172,7 +172,9 @@ func do(t *testing.T, fn http.HandlerFunc, target, appHeader string) (*httptest.
 	w := httptest.NewRecorder()
 	fn(w, r)
 	var body map[string]any
-	_ = json.Unmarshal(w.Body.Bytes(), &body)
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatalf("response is not JSON: %v: %s", err, w.Body)
+	}
 	return w, body
 }
 

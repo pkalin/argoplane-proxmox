@@ -14,7 +14,7 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ### Changed
 
-- At most 10 calls to Proxmox run at once, for all users together ([#17](https://github.com/pkalin/argoplane-proxmox/pull/17))
+- At most 10 calls to Proxmox run at once per backend pod, for all users together ([#17](https://github.com/pkalin/argoplane-proxmox/pull/17))
 - Machines with problems come first in the `Cluster` tab ([#14](https://github.com/pkalin/argoplane-proxmox/pull/14))
 - The UI image runs as a non-root user ([#11](https://github.com/pkalin/argoplane-proxmox/pull/11))
 
@@ -22,7 +22,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 - A tab no longer shows the previous machine or cluster, or a short 404, after a click on another one ([#13](https://github.com/pkalin/argoplane-proxmox/pull/13), [#16](https://github.com/pkalin/argoplane-proxmox/pull/16))
 - Clusters with more than 50 machines keep their control plane in the list, and the notice about the cut is at the top ([#16](https://github.com/pkalin/argoplane-proxmox/pull/16))
-- A rollout of the backend no longer cuts off requests that take longer than 5 seconds ([#17](https://github.com/pkalin/argoplane-proxmox/pull/17))
+- A rollout of the backend gives running requests 25 seconds to finish instead of 5 ([#17](https://github.com/pkalin/argoplane-proxmox/pull/17))
+- A refresh slower than the interval is waited for. Before, the next one cancelled it, and a late answer could replace a newer one. ([#19](https://github.com/pkalin/argoplane-proxmox/pull/19))
 - `APPLICATION_NAMESPACES` with only commas no longer allows every namespace ([#17](https://github.com/pkalin/argoplane-proxmox/pull/17))
 - The release scans the arm64 images too, not only amd64 ([#11](https://github.com/pkalin/argoplane-proxmox/pull/11))
 

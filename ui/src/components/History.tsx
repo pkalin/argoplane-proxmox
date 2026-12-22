@@ -27,7 +27,7 @@ export const share = (v: number) => `${Number((v * 100).toFixed(1))}%`;
 
 export const HistoryCharts: React.FC<{ view: HistoryView }> = ({ view: { points, range, stats = {} } }) => {
   const [hover, setHover] = React.useState<number | null>(null);
-  if (points.length === 0) return <EmptyState message="Proxmox has no history for this machine yet" />;
+  if (Object.keys(stats).length === 0) return <EmptyState message="Proxmox has no history for this machine yet" />;
   const line = (key: Exclude<keyof HistoryPoint, 'time'>) => points.map((p) => p[key]);
   const shared = { times: points.map((p) => p.time), range, hover, onHover: setHover };
   const memory = Math.max(1024, ...points.map((p) => p.maxMem ?? 0));
@@ -82,7 +82,7 @@ export const RangePicker: React.FC<{ range: HistoryRange; onChange: (r: HistoryR
 
 const choice: React.CSSProperties = {
   background: 'none', border: 'none', padding: spacing[1], cursor: 'pointer',
-  fontSize: fontSize.sm, fontFamily: fonts.mono, color: colors.gray400,
+  fontSize: fontSize.sm, fontFamily: fonts.mono, color: colors.gray500,
 };
 
 // Two columns at most.

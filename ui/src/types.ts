@@ -73,6 +73,9 @@ export interface MachineHistory {
   name: string;
   cpu: (number | null)[];
   mem: (number | null)[];
+  // Averages of all samples; the values above do not weigh the same.
+  cpuAvg: number | null;
+  memAvg: number | null;
   error?: string;
 }
 

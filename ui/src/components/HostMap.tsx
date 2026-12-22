@@ -43,7 +43,7 @@ export const HostMap: React.FC<Props> = ({ cluster, machines, placement, openabl
           );
         })}
       </div>
-      <div style={{ ...small, marginTop: spacing[2], color: colors.gray400, display: 'flex', flexWrap: 'wrap', columnGap: spacing[4] }}>
+      <div style={{ ...small, marginTop: spacing[2], color: colors.gray500, display: 'flex', flexWrap: 'wrap', columnGap: spacing[4] }}>
         <span>Height: assigned memory</span>
         {machines.some((m) => m.controlPlane) && <span style={{ fontWeight: 600 }}>Bold: control plane</span>}
         <span><Swatch color={colors.orange200} />memory used, with file cache</span>

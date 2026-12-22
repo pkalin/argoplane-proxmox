@@ -96,7 +96,8 @@ func (h *Handler) History(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	created := historyStart(obj, vm.cfg)
-	rows, peaks = since(rows, created), since(peaks, created)
+	rows = since(rows, created)
+	peaks = matching(rows, peaks)
 	out.Points, out.Stats = downsample(rows, peaks, maxPoints), summarize(rows, peaks)
 	WriteJSON(w, out)
 }
@@ -127,6 +128,16 @@ func since(rows []proxmox.Sample, created time.Time) []proxmox.Sample {
 	first := created.Unix() + rows[1].Time - rows[0].Time
 	i, _ := slices.BinarySearchFunc(rows, first, func(s proxmox.Sample, t int64) int { return cmp.Compare(s.Time, t) })
 	return rows[i:]
+}
+
+// matching keeps the peaks recorded for the same times as the rows. The two come
+// from separate reads, so the peaks can already hold a newer one.
+func matching(rows, peaks []proxmox.Sample) []proxmox.Sample {
+	times := make(map[int64]bool, len(rows))
+	for _, s := range rows {
+		times[s.Time] = true
+	}
+	return slices.DeleteFunc(slices.Clone(peaks), func(s proxmox.Sample) bool { return !times[s.Time] })
 }
 
 // downsample averages neighbouring rows until at most limit points are left. A
