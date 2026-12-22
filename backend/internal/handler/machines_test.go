@@ -29,9 +29,12 @@ const bigCluster = 3 * clusterWorkers
 func app(name, destServer, destNs string, resourceNs ...string) *unstructured.Unstructured {
 	var res []any
 	for _, ns := range resourceNs {
-		res = append(res, map[string]any{"group": "cluster.x-k8s.io", "kind": "MachineDeployment", "namespace": ns, "name": "x"})
+		res = append(res, map[string]any{"group": "cluster.x-k8s.io", "kind": "MachineDeployment", "namespace": ns, "name": "x", "status": "Synced"})
 	}
-	res = append(res, map[string]any{"group": "argoproj.io", "kind": "Application", "namespace": "argocd", "name": "child"})
+	res = append(res, map[string]any{"group": "argoproj.io", "kind": "Application", "namespace": "argocd", "name": "child", "status": "Synced"})
+	for _, status := range []any{"OutOfSync", "Unknown", nil} {
+		res = append(res, map[string]any{"group": "", "kind": "ConfigMap", "namespace": "team-b", "name": "only-in-git", "status": status})
+	}
 	return &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "argoproj.io/v1alpha1", "kind": "Application",
 		"metadata": map[string]any{"name": name, "namespace": "argocd"},
