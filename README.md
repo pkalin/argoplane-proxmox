@@ -8,7 +8,7 @@ Shows the [Proxmox VE](https://www.proxmox.com/) VM behind each [Cluster API](ht
 
 ## Features
 
-**`Cluster`: all its machines in one table.** VM ID, state, Proxmox host, vCPU, CPU and memory in use, disks and uptime, up to 50 machines. A machine that cannot be read stays in the list with the reason. Click a name to open that machine if it is part of the same Application; the browser's back button returns to the cluster.
+**`Cluster`: all its machines in one table.** VM ID, state, Proxmox host, vCPU, CPU and memory in use, disks and uptime, up to 50 machines. A machine that cannot be read stays in the list with the reason. Click a name to open that machine if it is part of the same Application; a link above its details leads back to the cluster.
 
 ![Proxmox VMs tab of a Cluster](docs/cluster.png)
 
