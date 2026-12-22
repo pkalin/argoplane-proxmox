@@ -57,3 +57,9 @@ export function navigate(url: string): void {
   window.history.pushState(null, '', url);
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
+
+// Identifies what a panel shows: the resource and the Application around it.
+export function scopeKey({ resource, application }: { resource?: any; application?: any }): string {
+  const id = (o: any) => [o?.kind, o?.metadata?.namespace, o?.metadata?.name].join('/');
+  return `${id(resource)} ${id(application)}`;
+}

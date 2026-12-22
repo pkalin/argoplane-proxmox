@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -10,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // a machine whose providerID carries no UUID must not be shown the
@@ -141,5 +144,48 @@ func TestClusterStopsWhenContextEnds(t *testing.T) {
 	}
 	if n := strings.Count(w.Body.String(), "request deadline"); n != bigCluster-configs {
 		t.Errorf("%d machines marked as not read, want %d", n, bigCluster-configs)
+	}
+}
+
+func TestLargeClusterKeepsItsControlPlane(t *testing.T) {
+	pve := &fakePVE{uuid: map[int]string{105: uuid105}}
+	h := newHandler(t, pve)
+	for i := range maxMachines + 1 {
+		m := machine("team-a", fmt.Sprintf("m-%02d", i), "huge", 105, uuid105)
+		if i == maxMachines {
+			m.SetLabels(map[string]string{clusterNameLabel: "huge", controlPlaneLabel: ""})
+		}
+		if _, err := h.kube.Resource(proxmoxMachineGVR).Namespace("team-a").Create(t.Context(), m, metav1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The deadline has passed for all of them, and the role is still known.
+	ctx, cancel := context.WithCancel(t.Context())
+	pve.onConfig = cancel
+	r := httptest.NewRequest(http.MethodGet, "/api/v1/cluster?namespace=team-a&name=huge", nil).WithContext(ctx)
+	r.Header.Set("Argocd-Application-Name", "argocd:team-a")
+	w := httptest.NewRecorder()
+	h.Cluster(w, r)
+	var view ClusterView
+	if err := json.Unmarshal(w.Body.Bytes(), &view); err != nil {
+		t.Fatal(err)
+	}
+	if !view.Truncated || len(view.Machines) != maxMachines || view.Machines[0].Name != "m-50" || !view.Machines[0].ControlPlane {
+		t.Errorf("truncated %v, %d machines, first %+v", view.Truncated, len(view.Machines), view.Machines[0])
+	}
+}
+
+func TestOutOfTimeKeepsTheRole(t *testing.T) {
+	m := machine("team-a", "cp", "x", 105, uuid105)
+	m.SetLabels(map[string]string{controlPlaneLabel: "", controlPlaneNameLabel: "x-cp"})
+	if v := kubeView(m); !v.ControlPlane || v.Group != "x-cp" || v.Name != "cp" {
+		t.Errorf("view %+v", v)
+	}
+}
+
+func TestClusterNameMustFitALabel(t *testing.T) {
+	h := newHandler(t, &fakePVE{})
+	if w, _ := do(t, h.Cluster, "/api/v1/cluster?namespace=team-a&name="+strings.Repeat("a", 64), "argocd:team-a"); w.Code != http.StatusBadRequest {
+		t.Errorf("status %d, want 400", w.Code)
 	}
 }

@@ -45,7 +45,8 @@ export function summarize(machines: MachineView[]): Summary {
     cpus: sum((m) => m.cpus),
     memoryBytes: sum((m) => m.memoryBytes),
     memoryUsedBytes: sum((m) => m.memoryUsedBytes),
-    diskBytes: sum(diskTotal),
+    // A machine that could not be read in full counts in no sum.
+    diskBytes: sum((m) => (m.error ? 0 : diskTotal(m))),
   };
 }
 

@@ -8,16 +8,14 @@ import {
   DataTable,
   Cell,
   panel,
-  spacing,
   colors,
-  fontSize,
   useVisibleInterval,
 } from '@argoplane/shared';
 import { fetchCluster } from '../api';
 import { ClusterView, ExtensionProps } from '../types';
 import { diskTotal, movedFrom, placement, memoryShare, sortMachines, summarize, vmStatus } from '../overview';
 import { bytes, percent, stateLabel, uptime } from './format';
-import { CLUSTER, MACHINE, isPrevious, linkable } from '../nodeLink';
+import { CLUSTER, MACHINE, isPrevious, linkable, scopeKey } from '../nodeLink';
 import { ClusterHistory } from './ClusterHistory';
 import { HostMap } from './HostMap';
 import { Meter } from './Meter';
@@ -26,7 +24,11 @@ import { Note } from './Note';
 
 const REFRESH_INTERVAL = 30_000;
 
-export const ClusterPanel: React.FC<ExtensionProps> = ({ resource, tree, application }) => {
+// Another resource or Application starts afresh, so that it never shows the data
+// of the one before.
+export const ClusterPanel: React.FC<ExtensionProps> = (props) => <Panel key={scopeKey(props)} {...props} />;
+
+const Panel: React.FC<ExtensionProps> = ({ resource, tree, application }) => {
   const [data, setData] = React.useState<ClusterView | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -79,6 +81,7 @@ export const ClusterPanel: React.FC<ExtensionProps> = ({ resource, tree, applica
           {h.controlPlanes} control plane machines run on {h.host}. Losing that host loses the control plane majority.
         </Note>
       ))}
+      {data?.truncated && <Note>This cluster has more than 50 machines. Only 50 are shown and counted, the control plane first.</Note>}
       <SectionHeader title="PROXMOX VMS" />
       {machines.length > 0 && (
         <MetaRow items={[
@@ -118,13 +121,8 @@ export const ClusterPanel: React.FC<ExtensionProps> = ({ resource, tree, applica
           ))}
         </DataTable>
       )}
-      {data?.truncated && (
-        <div style={{ marginTop: spacing[2], color: colors.gray400, fontSize: fontSize.xs }}>
-          Only the first 50 machines are shown.
-        </div>
-      )}
       {machines.length > 0 && (
-        <ClusterHistory key={`${namespace}/${name}`} namespace={namespace} name={name}
+        <ClusterHistory namespace={namespace} name={name}
           appNamespace={appNamespace} appName={appName} project={project} focus={focus} onFocus={setFocus} />
       )}
     </div>

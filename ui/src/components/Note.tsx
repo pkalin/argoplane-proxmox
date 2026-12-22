@@ -3,7 +3,7 @@ import { colors, fonts, fontSize, radius, spacing } from '@argoplane/shared';
 
 /** A one-line notice above the data: a warning, or an error in red. */
 export const Note: React.FC<{ error?: boolean; children: React.ReactNode }> = ({ error, children }) => (
-  <div style={{
+  <div role={error ? 'alert' : 'status'} style={{
     padding: `${spacing[1]}px ${spacing[3]}px`,
     marginBottom: spacing[3],
     backgroundColor: error ? colors.redLight : colors.yellowLight,
