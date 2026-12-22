@@ -87,3 +87,13 @@ func TestRootCAs(t *testing.T) {
 		})
 	}
 }
+
+func TestSplitList(t *testing.T) {
+	t.Parallel()
+
+	for in, want := range map[string]int{"": 0, " , ,": 0, "argocd": 1, "argocd, team-a,": 2} {
+		if got := splitList(in); len(got) != want {
+			t.Errorf("splitList(%q) = %q, want %d entries", in, got, want)
+		}
+	}
+}
