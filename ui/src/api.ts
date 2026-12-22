@@ -1,4 +1,4 @@
-import { ClusterView, MachineView } from './types';
+import { ClusterHistoryView, ClusterView, HistoryRange, HistoryView, MachineView } from './types';
 
 function argoHeaders(appNamespace: string, appName: string, project: string) {
   return {
@@ -33,6 +33,15 @@ export function fetchMachine(
   return jsonFetch(`/extensions/proxmox/api/v1/machine?${q}`, argoHeaders(appNamespace, appName, project), signal);
 }
 
+export function fetchHistory(
+  namespace: string, name: string, range: HistoryRange,
+  appNamespace: string, appName: string, project: string,
+  signal?: AbortSignal,
+): Promise<HistoryView> {
+  const q = new URLSearchParams({ namespace, name, range });
+  return jsonFetch(`/extensions/proxmox/api/v1/machine/history?${q}`, argoHeaders(appNamespace, appName, project), signal);
+}
+
 export function fetchCluster(
   namespace: string, name: string,
   appNamespace: string, appName: string, project: string,
@@ -40,4 +49,13 @@ export function fetchCluster(
 ): Promise<ClusterView> {
   const q = new URLSearchParams({ namespace, name });
   return jsonFetch(`/extensions/proxmox/api/v1/cluster?${q}`, argoHeaders(appNamespace, appName, project), signal);
+}
+
+export function fetchClusterHistory(
+  namespace: string, name: string, range: HistoryRange,
+  appNamespace: string, appName: string, project: string,
+  signal?: AbortSignal,
+): Promise<ClusterHistoryView> {
+  const q = new URLSearchParams({ namespace, name, range });
+  return jsonFetch(`/extensions/proxmox/api/v1/cluster/history?${q}`, argoHeaders(appNamespace, appName, project), signal);
 }

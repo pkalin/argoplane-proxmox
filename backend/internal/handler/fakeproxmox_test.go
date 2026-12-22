@@ -11,7 +11,7 @@ import (
 	"github.com/pkalin/argoplane-proxmox/backend/internal/proxmox"
 )
 
-// fakeProxmoxAPI serves the three Proxmox VE API reads the backend makes,
+// fakeProxmoxAPI serves the four Proxmox VE API reads the backend makes,
 // over TLS, and records every request. VM 105 carries the UUID of worker-a;
 // VM 106 carries a different UUID than worker-b expects, as after a VM ID
 // was reused.
@@ -38,6 +38,17 @@ func fakeProxmoxAPI(t *testing.T) (*proxmox.Client, func() []string) {
 			w.Write([]byte(`{"data":{"cores":4,"sockets":1,"smbios1":"uuid=` + strings.ToUpper(uuid105) + `","scsi0":"local-lvm:vm-105-disk-0,size=40G","ide2":"none,media=cdrom"}}`))
 		case "/api2/json/nodes/node1/qemu/106/config":
 			w.Write([]byte(`{"data":{"cores":2,"smbios1":"uuid=99999999-9999-9999-9999-999999999999","scsi0":"other:vm-106-disk-0,size=10G"}}`))
+		case "/api2/json/nodes/node2/qemu/105/rrddata":
+			switch r.URL.RawQuery {
+			case "cf=AVERAGE&timeframe=day":
+			case "cf=MAX&timeframe=day":
+				w.Write([]byte(`{"data":[{"time":1700000000,"cpu":0.75},{"time":1700000060}]}`))
+				return
+			default:
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			w.Write([]byte(`{"data":[{"time":1700000000,"cpu":0.25,"maxcpu":4,"mem":2147483648,"maxmem":8589934592,"netin":1000.5,"netout":20,"diskread":0,"diskwrite":4096,"memhost":3221225472,"pressurecpusome":1.5,"pressurememorysome":0,"pressureiosome":2.25},{"time":1700000060}]}`))
 		case "/api2/json/nodes/node2/qemu/105/status/current":
 			w.Write([]byte(`{"data":{"status":"running","qmpstatus":"running","cpus":4,"cpu":0.125,"maxmem":8589934592,"mem":2147483648,"uptime":7200}}`))
 		default:

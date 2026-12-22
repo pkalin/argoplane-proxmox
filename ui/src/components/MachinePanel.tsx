@@ -22,12 +22,13 @@ import { ExtensionProps, MachineView } from '../types';
 import { diskTotal, movedFrom, vmStatus } from '../overview';
 import { bytes, percent, stateLabel, uptime } from './format';
 import { CLUSTER, MACHINE, clusterOf, isPrevious } from '../nodeLink';
+import { History } from './History';
 import { NodeLink } from './NodeLink';
 import { Note } from './Note';
 
 const REFRESH_INTERVAL = 30_000;
 
-export const MachineDetails: React.FC<{ m: MachineView }> = ({ m }) => {
+export const MachineDetails: React.FC<{ m: MachineView; children?: React.ReactNode }> = ({ m, children }) => {
   const memPct = m.memoryBytes ? (m.memoryUsedBytes || 0) / m.memoryBytes : undefined;
   return (
     <div>
@@ -64,6 +65,7 @@ export const MachineDetails: React.FC<{ m: MachineView }> = ({ m }) => {
             <MetricCard label="Disks" value={bytes(diskTotal(m))} unit={`${(m.disks || []).length} disk(s)`} />
           </div>
           {memPct !== undefined && <ProgressBar percent={Math.min(100, memPct * 100)} />}
+          {children}
           <SectionHeader title="DISKS" />
           {(m.disks || []).length === 0 ? (
             <EmptyState message="No disks in the VM config" />
@@ -138,7 +140,12 @@ export const MachinePanel: React.FC<ExtensionProps> = ({ resource, tree, applica
         </div>
       )}
       {error && <Note error>{error}</Note>}
-      {data ? <MachineDetails m={data} /> : !error && <EmptyState message="No data" />}
+      {data ? (
+        <MachineDetails m={data}>
+          <History key={`${namespace}/${name}`} namespace={namespace} name={name}
+            appNamespace={appNamespace} appName={appName} project={project} />
+        </MachineDetails>
+      ) : !error && <EmptyState message="No data" />}
     </div>
   );
 };

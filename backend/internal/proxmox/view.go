@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Disk is one disk line of a VM config, such as
@@ -97,6 +98,19 @@ func SMBIOSUUID(cfg map[string]any) string {
 		}
 	}
 	return ""
+}
+
+// Created returns the creation time in the meta config line, or the zero time.
+func Created(cfg map[string]any) time.Time {
+	s, _ := cfg["meta"].(string)
+	for _, opt := range strings.Split(s, ",") {
+		if v, ok := strings.CutPrefix(opt, "ctime="); ok {
+			if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
+				return time.Unix(n, 0)
+			}
+		}
+	}
+	return time.Time{}
 }
 
 // Int reads an integer config value that Proxmox may send as a number or a

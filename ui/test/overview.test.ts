@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { movedFrom, placement, sortMachines, summarize } from '../src/overview.ts';
+import { byHost, memoryShare, movedFrom, placement, shortName, sortMachines, summarize } from '../src/overview.ts';
 import type { MachineView } from '../src/types.ts';
 
 const vm = (name: string, node: string, extra: Partial<MachineView> = {}): MachineView => ({
@@ -44,4 +44,17 @@ test('a machine counts as moved only when both hosts are known', () => {
   assert.equal(movedFrom(vm('w', 'h2', { expectedNode: 'h1' })), 'h1');
   assert.equal(movedFrom(vm('w', 'h1')), undefined);
   assert.equal(movedFrom(vm('w', 'h1', { expectedNode: undefined })), undefined);
+});
+
+test('the map keeps machines that could not be read', () => {
+  const lost: MachineView = { namespace: 'a', name: 'w3', cpuUsage: 0, error: 'no VM' };
+  const got = byHost([vm('w1', 'h2'), { ...lost, expectedNode: 'h1' }, lost, vm('w2', 'h2')]);
+  assert.deepEqual(got.map((g) => [g.host, g.machines.length]), [['h1', 1], ['h2', 2], ['no host known', 1]]);
+  assert.equal(memoryShare(lost), undefined);
+  assert.equal(memoryShare(vm('w1', 'h1')), 0.5);
+});
+
+test('a machine name loses only its own cluster in front', () => {
+  assert.equal(shortName('demo', 'demo-md-0-x'), 'md-0-x');
+  assert.equal(shortName('demo', 'demonstration-x'), 'demonstration-x');
 });

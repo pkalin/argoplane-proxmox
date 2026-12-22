@@ -15,26 +15,23 @@ import {
 } from '@argoplane/shared';
 import { fetchCluster } from '../api';
 import { ClusterView, ExtensionProps } from '../types';
-import { diskTotal, movedFrom, placement, sortMachines, summarize, vmStatus } from '../overview';
+import { diskTotal, movedFrom, placement, memoryShare, sortMachines, summarize, vmStatus } from '../overview';
 import { bytes, percent, stateLabel, uptime } from './format';
-import type { HostPlacement } from '../overview';
 import { CLUSTER, MACHINE, isPrevious, linkable } from '../nodeLink';
+import { ClusterHistory } from './ClusterHistory';
+import { HostMap } from './HostMap';
+import { Meter } from './Meter';
 import { NodeLink } from './NodeLink';
 import { Note } from './Note';
 
 const REFRESH_INTERVAL = 30_000;
 
-function hostLabel(h: HostPlacement): string {
-  const parts = [];
-  if (h.controlPlanes) parts.push(`${h.controlPlanes} control plane`);
-  if (h.workers) parts.push(`${h.workers} worker${h.workers > 1 ? 's' : ''}`);
-  return parts.join(', ');
-}
-
 export const ClusterPanel: React.FC<ExtensionProps> = ({ resource, tree, application }) => {
   const [data, setData] = React.useState<ClusterView | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
+  // The machine the pointer is on, in the map, the table or a legend.
+  const [focus, setFocus] = React.useState<string | null>(null);
 
   const namespace = resource?.metadata?.namespace || '';
   const name = resource?.metadata?.name || '';
@@ -89,15 +86,18 @@ export const ClusterPanel: React.FC<ExtensionProps> = ({ resource, tree, applica
           { label: 'vCPU', value: total.cpus },
           { label: 'Memory', value: `${bytes(total.memoryUsedBytes)} / ${bytes(total.memoryBytes)}` },
           { label: 'Disks', value: bytes(total.diskBytes) },
-          ...hosts.map((h) => ({ label: h.host, value: hostLabel(h) })),
         ]} />
+      )}
+      {machines.length > 0 && (
+        <HostMap cluster={name} machines={machines} placement={hosts} openable={openable} focus={focus} onFocus={setFocus} />
       )}
       {machines.length === 0 ? (
         <EmptyState message="No ProxmoxMachines carry this cluster's name" />
       ) : (
         <DataTable columns={['Machine', 'Role', 'VM ID', 'State', 'Host', 'CPU used', 'Memory', 'Disks', 'Uptime']}>
           {machines.map((m) => (
-            <tr key={m.name} title={m.error || ''}>
+            <tr key={m.name} title={m.error || ''} onMouseEnter={() => setFocus(m.name)} onMouseLeave={() => setFocus(null)}
+              style={{ background: focus === m.name ? colors.gray100 : undefined }}>
               <Cell>{openable.has(m.name) ? <NodeLink kind={MACHINE} namespace={m.namespace} name={m.name} /> : m.name}</Cell>
               <Cell>{m.controlPlane ? 'control plane' : m.group || 'worker'}</Cell>
               <Cell>{m.vmid ?? '-'}</Cell>
@@ -110,8 +110,8 @@ export const ClusterPanel: React.FC<ExtensionProps> = ({ resource, tree, applica
                   </span>
                 )}
               </Cell>
-              <Cell>{m.error ? '-' : `${percent(m.cpuUsage)} of ${m.cpus ?? '-'}`}</Cell>
-              <Cell>{m.error ? '-' : `${bytes(m.memoryUsedBytes)} / ${bytes(m.memoryBytes)}`}</Cell>
+              <Cell>{m.error ? '-' : <Meter fraction={m.cpuUsage}>{percent(m.cpuUsage)} of {m.cpus ?? '-'}</Meter>}</Cell>
+              <Cell>{m.error ? '-' : <Meter fraction={memoryShare(m)}>{bytes(m.memoryUsedBytes)} / {bytes(m.memoryBytes)}</Meter>}</Cell>
               <Cell>{m.error ? '-' : bytes(diskTotal(m))}</Cell>
               <Cell isLast>{m.error ? m.error : uptime(m.uptimeSeconds)}</Cell>
             </tr>
@@ -122,6 +122,10 @@ export const ClusterPanel: React.FC<ExtensionProps> = ({ resource, tree, applica
         <div style={{ marginTop: spacing[2], color: colors.gray400, fontSize: fontSize.xs }}>
           Only the first 50 machines are shown.
         </div>
+      )}
+      {machines.length > 0 && (
+        <ClusterHistory key={`${namespace}/${name}`} namespace={namespace} name={name}
+          appNamespace={appNamespace} appName={appName} project={project} focus={focus} onFocus={setFocus} />
       )}
     </div>
   );

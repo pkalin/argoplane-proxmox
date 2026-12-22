@@ -81,3 +81,28 @@ export function placement(machines: MachineView[]): HostPlacement[] {
 export function movedFrom(m: MachineView): string | undefined {
   return m.node && m.expectedNode && m.node !== m.expectedNode ? m.expectedNode : undefined;
 }
+
+// The name of a machine without its cluster's name in front.
+export function shortName(cluster: string, name: string): string {
+  return name.startsWith(`${cluster}-`) ? name.slice(cluster.length + 1) : name;
+}
+
+export interface HostGroup {
+  host: string;
+  machines: MachineView[];
+}
+
+// The machines by Proxmox host, in the order they come in. A machine that could
+// not be read counts for the host its ProxmoxMachine records.
+export function byHost(machines: MachineView[]): HostGroup[] {
+  const groups = new Map<string, MachineView[]>();
+  for (const m of machines) {
+    const host = m.node || m.expectedNode || 'no host known';
+    groups.set(host, [...(groups.get(host) || []), m]);
+  }
+  return [...groups].map(([host, ms]) => ({ host, machines: ms })).sort((a, b) => a.host.localeCompare(b.host));
+}
+
+export function memoryShare(m: MachineView): number | undefined {
+  return !m.error && m.memoryBytes ? (m.memoryUsedBytes || 0) / m.memoryBytes : undefined;
+}
