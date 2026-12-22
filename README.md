@@ -8,11 +8,11 @@ Shows the [Proxmox VE](https://www.proxmox.com/) VM behind each [Cluster API](ht
 
 ## Features
 
-**`Cluster`: all its machines.** A map shows which Proxmox host each VM runs on, with its state, memory and CPU, and a warning appears when losing one host would lose the control plane majority. The table below lists role, VM ID, state, host, CPU, memory, disks and uptime, up to 50 machines with problems first; a machine that cannot be read stays in the list with the reason. Charts compare CPU and memory of the machines over the last hour, 24 hours or 7 days. Click a machine to open it if it is part of the same Application; a link above its details leads back to the cluster.
+**`Cluster`: all its machines.** A map shows which Proxmox host each VM runs on, with its state, memory and CPU, and a warning appears when several control plane machines share a host whose loss would take the control plane majority. The table below lists role, VM ID, state, host, CPU, memory, disks and uptime, problems first, up to 50 machines; a machine that cannot be read stays in the list with the reason. Charts compare CPU and memory of the machines over the last hour, 24 hours or 7 days. Click a machine to open it if it is part of the same Application; a link above its details leads back to the cluster.
 
 ![Proxmox VMs tab of a Cluster](docs/cluster.png)
 
-**`ProxmoxMachine`: its VM.** The same values plus pool, tags and each disk with its storage. A notice appears when Proxmox runs the VM on another host than the ProxmoxMachine records, for example after a live migration. Charts show CPU, memory, network and disk over the last hour, 24 hours or 7 days, each with its average and maximum. On Proxmox VE 9 they also show how much memory the VM takes on the host, and how much of the time it waited for the host's CPU, memory or disk.
+**`ProxmoxMachine`: its VM.** The same values plus pool, tags and each disk with its storage. A notice appears when Proxmox runs the VM on another host than the ProxmoxMachine records, for example after a live migration. Charts show CPU, memory, network and disk over the last hour, 24 hours or 7 days, each with its average and maximum. On Proxmox VE 9 they also show how much memory the VM takes on the host, and how much of the time it waited for the host's CPU, memory or disk. Memory in use includes the file cache inside the VM, because Proxmox counts it, so a high value is normal for Linux.
 
 ![Proxmox tab of a ProxmoxMachine](docs/machine.png)
 
@@ -93,11 +93,13 @@ Applications outside the Argo CD namespace: list their namespaces in `APPLICATIO
 
 ## Security
 
-- The requested namespace must belong to the calling Application, otherwise 403.
+- The backend trusts the identity headers of Argo CD, so only `argocd-server` may reach it. The ArgoPlane chart restricts this with a NetworkPolicy (`networkPolicy.enabled`, on by default). It has no effect if your CNI does not enforce NetworkPolicies.
+- The requested namespace must belong to the calling Application, otherwise 403. As in ArgoPlane, access is per namespace: Applications that share one can see each other's machines there.
 - The VM ID comes from the ProxmoxMachine in the API server, never from the browser.
 - VM data is returned only if the VM's SMBIOS UUID matches `spec.providerID`.
-- Charts start when the ProxmoxMachine was created. Proxmox keeps history by VM ID, so older values can belong to an earlier VM with the same ID.
+- Charts start when the ProxmoxMachine and its VM were created. Proxmox keeps history by VM ID, so older values can belong to an earlier VM with the same ID.
 - TLS is always verified and redirects are not followed.
+- At most 10 calls to Proxmox run at once, for all users together.
 
 Images are signed with cosign and carry an SBOM and SLSA provenance:
 

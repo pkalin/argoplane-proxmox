@@ -78,6 +78,10 @@ func rootCAs(file, inline string) (*x509.CertPool, error) {
 	return roots, nil
 }
 
+// shutdownTimeout lets running requests finish. It stays below the 30 seconds
+// Kubernetes waits by default before it kills a pod.
+const shutdownTimeout = 25 * time.Second
+
 func main() {
 	if err := run(); err != nil {
 		slog.Error("proxmox backend failed", "error", err)
@@ -118,8 +122,8 @@ func run() error {
 		return fmt.Errorf("dynamic client: %w", err)
 	}
 
-	appNamespaces := strings.Split(cfg.ApplicationNamespaces, ",")
-	if strings.TrimSpace(cfg.ApplicationNamespaces) == "" {
+	appNamespaces := splitList(cfg.ApplicationNamespaces)
+	if len(appNamespaces) == 0 {
 		ns := cfg.ArgocdNamespace
 		if ns == "" {
 			ns = currentNamespace()
@@ -140,10 +144,10 @@ func run() error {
 	h := handler.New(dyn, pve, handler.NewAuthorizer(dyn, opts...))
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/machine", h.Machine)
-	mux.HandleFunc("GET /api/v1/machine/history", h.History)
-	mux.HandleFunc("GET /api/v1/cluster", h.Cluster)
-	mux.HandleFunc("GET /api/v1/cluster/history", h.ClusterHistory)
+	mux.HandleFunc("GET /api/v1/machine", handler.Timed(h.Machine))
+	mux.HandleFunc("GET /api/v1/machine/history", handler.Timed(h.History))
+	mux.HandleFunc("GET /api/v1/cluster", handler.Timed(h.Cluster))
+	mux.HandleFunc("GET /api/v1/cluster/history", handler.Timed(h.ClusterHistory))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 
 	server := &http.Server{
@@ -169,7 +173,7 @@ func run() error {
 	case <-ctx.Done():
 	}
 	slog.Info("shutting down")
-	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer shutdownCancel()
 	return server.Shutdown(shutdownCtx)
 }
@@ -195,4 +199,15 @@ func setupLogging(level string) {
 		l = slog.LevelError
 	}
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: l})))
+}
+
+// splitList reads a comma-separated list and leaves out empty entries.
+func splitList(s string) []string {
+	var out []string
+	for _, v := range strings.Split(s, ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
 }

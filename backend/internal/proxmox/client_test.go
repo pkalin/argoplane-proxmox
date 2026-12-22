@@ -8,7 +8,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func newTestClient(t *testing.T, h http.HandlerFunc) *Client {
@@ -202,5 +205,46 @@ func TestForbiddenLoggedAndEmptyDataIsError(t *testing.T) {
 	}
 	if _, err := c.FindVM(context.Background(), 1); err == nil || errors.Is(err, ErrNotFound) {
 		t.Errorf("missing data err = %v, want a decode error", err)
+	}
+}
+
+func TestCallsAreBounded(t *testing.T) {
+	release := make(chan struct{})
+	var running, most atomic.Int32
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		n := running.Add(1)
+		for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
+		}
+		<-release
+		running.Add(-1)
+		w.Write([]byte(`{"data":[]}`))
+	})
+	var wg sync.WaitGroup
+	for range maxCalls {
+		wg.Go(func() { _, _ = c.VMs(context.Background()) })
+	}
+	for len(c.slots) < maxCalls {
+		time.Sleep(time.Millisecond)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := c.VMs(ctx); !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "free slot") {
+		t.Errorf("call beyond the limit: %v", err)
+	}
+	close(release)
+	wg.Wait()
+	if most.Load() > maxCalls || len(c.slots) != 0 {
+		t.Errorf("%d calls at once, %d slots still taken", most.Load(), len(c.slots))
+	}
+}
+
+func TestCreated(t *testing.T) {
+	if got := Created(map[string]any{"meta": "creation-qemu=10.0.2,ctime=1700000000"}); got.Unix() != 1700000000 {
+		t.Errorf("created %v", got)
+	}
+	for _, meta := range []any{nil, 5, "", "creation-qemu=10.0.2", "ctime=x", "ctime=-1"} {
+		if got := Created(map[string]any{"meta": meta}); !got.IsZero() {
+			t.Errorf("%v: created %v, want none", meta, got)
+		}
 	}
 }
