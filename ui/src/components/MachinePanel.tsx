@@ -21,7 +21,7 @@ import { fetchMachine } from '../api';
 import { ExtensionProps, MachineView } from '../types';
 import { diskTotal, movedFrom, vmStatus } from '../overview';
 import { bytes, percent, stateLabel, uptime } from './format';
-import { CLUSTER, MACHINE, clusterOf, isPrevious } from '../nodeLink';
+import { CLUSTER, MACHINE, clusterOf, isPrevious, scopeKey } from '../nodeLink';
 import { History } from './History';
 import { NodeLink } from './NodeLink';
 import { Note } from './Note';
@@ -92,7 +92,11 @@ export const MachineDetails: React.FC<{ m: MachineView; children?: React.ReactNo
   );
 };
 
-export const MachinePanel: React.FC<ExtensionProps> = ({ resource, tree, application }) => {
+// Another resource or Application starts afresh, so that it never shows the data
+// of the one before.
+export const MachinePanel: React.FC<ExtensionProps> = (props) => <Panel key={scopeKey(props)} {...props} />;
+
+const Panel: React.FC<ExtensionProps> = ({ resource, tree, application }) => {
   const [data, setData] = React.useState<MachineView | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -142,7 +146,7 @@ export const MachinePanel: React.FC<ExtensionProps> = ({ resource, tree, applica
       {error && <Note error>{error}</Note>}
       {data ? (
         <MachineDetails m={data}>
-          <History key={`${namespace}/${name}`} namespace={namespace} name={name}
+          <History namespace={namespace} name={name}
             appNamespace={appNamespace} appName={appName} project={project} />
         </MachineDetails>
       ) : !error && <EmptyState message="No data" />}

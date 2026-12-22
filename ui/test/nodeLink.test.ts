@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CLUSTER, MACHINE, clusterOf, isPrevious, linkable, nodeUrl } from '../src/nodeLink.ts';
+import { CLUSTER, MACHINE, clusterOf, isPrevious, linkable, nodeUrl, scopeKey } from '../src/nodeLink.ts';
 
 const group = 'infrastructure.cluster.x-k8s.io';
 
@@ -44,4 +44,13 @@ test('a resource of another kind is the previous one', () => {
   assert.equal(isPrevious({ kind: 'ProxmoxMachine' }, CLUSTER), true);
   assert.equal(isPrevious({ kind: 'Cluster' }, CLUSTER), false);
   assert.equal(isPrevious(undefined, CLUSTER), false);
+});
+
+test('a panel is new for every resource and Application', () => {
+  const at = (kind: string, name: string, app: string) => scopeKey({
+    resource: { kind, metadata: { namespace: 'a', name } }, application: { metadata: { namespace: 'argocd', name: app } },
+  });
+  assert.equal(at('Cluster', 'c', 'x'), at('Cluster', 'c', 'x'));
+  assert.equal(new Set([at('Cluster', 'c', 'x'), at('Cluster', 'd', 'x'), at('Cluster', 'c', 'y'), at('ProxmoxMachine', 'c', 'x')]).size, 4);
+  assert.equal(scopeKey({}), scopeKey({ resource: undefined }));
 });

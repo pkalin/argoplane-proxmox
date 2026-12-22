@@ -170,7 +170,8 @@ func (h *Handler) Cluster(w http.ResponseWriter, r *http.Request) {
 	out := ClusterView{Namespace: ns, Cluster: name, Machines: make([]MachineView, len(items)), Truncated: truncated}
 	eachMachine(len(items), func(i int) {
 		if ctx.Err() != nil {
-			out.Machines[i] = MachineView{Namespace: items[i].GetNamespace(), Name: items[i].GetName(), Error: outOfTime}
+			out.Machines[i] = kubeView(&items[i])
+			out.Machines[i].Error = outOfTime
 			return
 		}
 		out.Machines[i] = h.view(ctx, &items[i], find)
@@ -180,9 +181,14 @@ func (h *Handler) Cluster(w http.ResponseWriter, r *http.Request) {
 
 const outOfTime = "not read: the request deadline passed"
 
-// clusterMachines lists the ProxmoxMachines of a cluster by name, at most
-// maxMachines. On failure it has written the response.
+// clusterMachines lists the ProxmoxMachines of a cluster, at most maxMachines.
+// The control plane comes first, so that its placement stays complete. On
+// failure it has written the response.
 func (h *Handler) clusterMachines(w http.ResponseWriter, r *http.Request, ns, name string) (items []unstructured.Unstructured, truncated, ok bool) {
+	if len(name) > 63 { // the name is a label value here, which is shorter
+		WriteError(w, http.StatusBadRequest, "invalid name")
+		return nil, false, false
+	}
 	list, err := h.kube.Resource(proxmoxMachineGVR).Namespace(ns).List(r.Context(), metav1.ListOptions{
 		LabelSelector: clusterNameLabel + "=" + name,
 	})
@@ -192,7 +198,14 @@ func (h *Handler) clusterMachines(w http.ResponseWriter, r *http.Request, ns, na
 		return nil, false, false
 	}
 	items = list.Items
-	sort.Slice(items, func(i, j int) bool { return items[i].GetName() < items[j].GetName() })
+	sort.Slice(items, func(i, j int) bool {
+		a, _ := role(items[i].GetLabels())
+		b, _ := role(items[j].GetLabels())
+		if a != b {
+			return a
+		}
+		return items[i].GetName() < items[j].GetName()
+	})
 	if len(items) > maxMachines {
 		return items[:maxMachines], true, true
 	}
@@ -232,6 +245,13 @@ type identifiedVM struct {
 	cfg map[string]any
 }
 
+// kubeView holds what the ProxmoxMachine alone tells about a machine.
+func kubeView(obj *unstructured.Unstructured) MachineView {
+	v := MachineView{Namespace: obj.GetNamespace(), Name: obj.GetName(), Addresses: addresses(obj)}
+	v.ControlPlane, v.Group = role(obj.GetLabels())
+	return v
+}
+
 // identify finds the VM behind a ProxmoxMachine. The VM ID comes from the object
 // in the API server, never from the browser, and the VM must carry the
 // machine's providerID UUID, so a reused VM ID never shows another VM. A
@@ -239,8 +259,7 @@ type identifiedVM struct {
 // carries the reason in Error, and nothing read from Proxmox.
 func (h *Handler) identify(ctx context.Context, obj *unstructured.Unstructured,
 	find func(context.Context, int) (*proxmox.Resource, error)) (MachineView, *identifiedVM) {
-	v := MachineView{Namespace: obj.GetNamespace(), Name: obj.GetName(), Addresses: addresses(obj)}
-	v.ControlPlane, v.Group = role(obj.GetLabels())
+	v := kubeView(obj)
 	vmid, found, err := unstructured.NestedInt64(obj.Object, "spec", "virtualMachineID")
 	if err != nil || !found || vmid <= 0 {
 		v.Error = "the machine has no VM yet"

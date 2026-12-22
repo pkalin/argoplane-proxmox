@@ -208,6 +208,9 @@ func TestMachineRefusals(t *testing.T) {
 		{"unknown app", "/api/v1/machine?namespace=team-a&name=worker-a", "argocd:nope", http.StatusForbidden},
 		{"bad namespace", "/api/v1/machine?namespace=Tenant_ci&name=worker-a", "argocd:team-a", http.StatusBadRequest},
 		{"bad name", "/api/v1/machine?namespace=team-a&name=../x", "argocd:team-a", http.StatusBadRequest},
+		{"app header without a namespace", "/api/v1/machine?namespace=team-a&name=worker-a", "team-a", http.StatusForbidden},
+		{"app header with a bad name", "/api/v1/machine?namespace=team-a&name=worker-a", "argocd:a:b", http.StatusForbidden},
+		{"namespace of a child Application", "/api/v1/machine?namespace=argocd&name=worker-a", "argocd:team-a", http.StatusForbidden},
 		{"missing machine", "/api/v1/machine?namespace=team-a&name=ghost", "argocd:team-a", http.StatusNotFound},
 		{"vmid in query is ignored", "/api/v1/machine?namespace=team-a&name=ghost&vmid=105", "argocd:team-a", http.StatusNotFound},
 	}
