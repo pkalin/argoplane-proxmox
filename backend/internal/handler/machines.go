@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -27,6 +28,13 @@ var proxmoxMachineGVR = schema.GroupVersionResource{
 
 // clusterNameLabel is set by Cluster API on every machine of a cluster.
 const clusterNameLabel = "cluster.x-k8s.io/cluster-name"
+
+// Labels Cluster API copies from a Machine to its ProxmoxMachine.
+const (
+	controlPlaneLabel     = "cluster.x-k8s.io/control-plane"
+	controlPlaneNameLabel = "cluster.x-k8s.io/control-plane-name"
+	deploymentNameLabel   = "cluster.x-k8s.io/deployment-name"
+)
 
 // maxMachines bounds the Cluster view, which costs two Proxmox calls per VM and
 // one for the VM list.
@@ -57,6 +65,11 @@ type MachineView struct {
 	// ExpectedNode is the node CAPMOX recorded; Node is where Proxmox says
 	// the VM runs now.
 	ExpectedNode string `json:"expectedNode,omitempty"`
+	ControlPlane bool   `json:"controlPlane,omitempty"`
+	// Group is the control plane or MachineDeployment the machine belongs to.
+	Group string `json:"group,omitempty"`
+	// Addresses are the IP addresses in the ProxmoxMachine status.
+	Addresses []string `json:"addresses,omitempty"`
 
 	Node        string         `json:"node,omitempty"`
 	VMName      string         `json:"vmName,omitempty"`
@@ -189,7 +202,8 @@ func (h *Handler) Cluster(w http.ResponseWriter, r *http.Request) {
 // Proxmox is copied into the view before the UUID matched.
 func (h *Handler) view(ctx context.Context, obj *unstructured.Unstructured,
 	find func(context.Context, int) (*proxmox.Resource, error)) MachineView {
-	v := MachineView{Namespace: obj.GetNamespace(), Name: obj.GetName()}
+	v := MachineView{Namespace: obj.GetNamespace(), Name: obj.GetName(), Addresses: addresses(obj)}
+	v.ControlPlane, v.Group = role(obj.GetLabels())
 	vmid, found, err := unstructured.NestedInt64(obj.Object, "spec", "virtualMachineID")
 	if err != nil || !found || vmid <= 0 {
 		v.Error = "the machine has no VM yet"
@@ -220,8 +234,8 @@ func (h *Handler) view(ctx context.Context, obj *unstructured.Unstructured,
 	if proxmox.SMBIOSUUID(cfg) != want {
 		// Show nothing about a VM that is not this machine's.
 		slog.Warn("vm uuid does not match providerID", "namespace", v.Namespace, "name", v.Name, "vmid", v.VMID)
-		return MachineView{Namespace: v.Namespace, Name: v.Name, VMID: v.VMID, ProviderID: v.ProviderID,
-			ExpectedNode: v.ExpectedNode, Error: "the VM with this ID is not this machine (UUID differs from providerID)"}
+		v.Error = "the VM with this ID is not this machine (UUID differs from providerID)"
+		return v
 	}
 	v.Node, v.VMName, v.Pool, v.State = res.Node, res.Name, res.Pool, res.Status
 	if res.Tags != "" {
@@ -241,6 +255,34 @@ func (h *Handler) view(ctx context.Context, obj *unstructured.Unstructured,
 	v.UptimeSec, v.CPUs, v.CPUUsage = st.Uptime, int(st.CPUs), st.CPU
 	v.MemoryBytes, v.MemoryUsed = st.MaxMem, st.Mem
 	return v
+}
+
+// role reads whether a machine is a control plane machine and which group it
+// belongs to. The control plane label counts by presence; its value is empty.
+func role(labels map[string]string) (controlPlane bool, group string) {
+	if _, ok := labels[controlPlaneLabel]; ok {
+		return true, labels[controlPlaneNameLabel]
+	}
+	return false, labels[deploymentNameLabel]
+}
+
+// addresses returns the IP addresses of the ProxmoxMachine status, without
+// host names and duplicates.
+func addresses(obj *unstructured.Unstructured) []string {
+	items, _, _ := unstructured.NestedSlice(obj.Object, "status", "addresses")
+	var out []string
+	for _, item := range items {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		kind, _ := m["type"].(string)
+		addr, _ := m["address"].(string)
+		if addr != "" && (kind == "InternalIP" || kind == "ExternalIP") && !slices.Contains(out, addr) {
+			out = append(out, addr)
+		}
+	}
+	return out
 }
 
 func pveError(err error, v MachineView) string {

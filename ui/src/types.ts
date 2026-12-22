@@ -11,6 +11,9 @@ export interface MachineView {
   vmid?: number;
   providerID?: string;
   expectedNode?: string;
+  controlPlane?: boolean;
+  group?: string;
+  addresses?: string[];
   node?: string;
   vmName?: string;
   pool?: string;

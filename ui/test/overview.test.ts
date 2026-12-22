@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { movedFrom, placement, sortMachines, summarize } from '../src/overview.ts';
+import type { MachineView } from '../src/types.ts';
+
+const vm = (name: string, node: string, extra: Partial<MachineView> = {}): MachineView => ({
+  namespace: 'a', name, node, expectedNode: node, state: 'running', qmpStatus: 'running', cpuUsage: 0,
+  cpus: 2, memoryBytes: 8, memoryUsedBytes: 4, disks: [{ slot: 'scsi0', storage: 's', volume: 'v', sizeBytes: 10 }],
+  ...extra,
+});
+const cp = (name: string, node: string, extra: Partial<MachineView> = {}) => vm(name, node, { controlPlane: true, ...extra });
+
+test('problems come first, then the control plane, then names', () => {
+  const got = sortMachines([
+    vm('w2', 'h1'), vm('w1', 'h1'), cp('cp1', 'h1'), vm('w3', 'h1', { state: 'stopped', qmpStatus: 'stopped' }),
+    { namespace: 'a', name: 'w4', cpuUsage: 0, error: 'no VM' },
+  ]);
+  assert.deepEqual(got.map((m) => m.name), ['w3', 'w4', 'cp1', 'w1', 'w2']);
+});
+
+test('the summary counts machines without a VM', () => {
+  assert.deepEqual(summarize([vm('w1', 'h1'), vm('w2', 'h2'), { namespace: 'a', name: 'w3', cpuUsage: 0, error: 'no VM' }]), {
+    total: 3, problems: 1, cpus: 4, memoryBytes: 16, memoryUsedBytes: 8, diskBytes: 20,
+  });
+});
+
+test('a host is flagged only when losing it loses the control plane majority', () => {
+  const flagged = (ms: MachineView[]) => placement(ms).filter((h) => h.breaksQuorum).map((h) => h.host);
+  assert.deepEqual(flagged([cp('a', 'h1'), cp('b', 'h1'), cp('c', 'h2')]), ['h1']);
+  assert.deepEqual(flagged([cp('a', 'h1'), cp('b', 'h2'), cp('c', 'h3')]), []);
+  assert.deepEqual(flagged([cp('a', 'h1')]), []);
+  assert.deepEqual(flagged([cp('a', 'h1'), cp('b', 'h1'), cp('c', 'h2'), cp('d', 'h3'), cp('e', 'h4')]), []);
+  assert.deepEqual(flagged([vm('w1', 'h1'), vm('w2', 'h1')]), []);
+});
+
+test('placement counts roles per host', () => {
+  assert.deepEqual(placement([vm('w1', 'h2'), cp('a', 'h1'), vm('w2', 'h2')]), [
+    { host: 'h1', controlPlanes: 1, workers: 0, breaksQuorum: false },
+    { host: 'h2', controlPlanes: 0, workers: 2, breaksQuorum: false },
+  ]);
+});
+
+test('a machine counts as moved only when both hosts are known', () => {
+  assert.equal(movedFrom(vm('w', 'h2', { expectedNode: 'h1' })), 'h1');
+  assert.equal(movedFrom(vm('w', 'h1')), undefined);
+  assert.equal(movedFrom(vm('w', 'h1', { expectedNode: undefined })), undefined);
+});

@@ -1,4 +1,3 @@
-import { Status } from '@argoplane/shared';
 import { MachineView } from '../types';
 
 export function bytes(n?: number): string {
@@ -28,27 +27,10 @@ export function percent(fraction?: number): string {
   return `${(fraction * 100).toFixed(1)}%`;
 }
 
-export function vmStatus(m: MachineView): Status {
-  if (m.error) return 'unknown';
-  if (m.lock) return 'in-progress';
-  switch (m.state) {
-    case 'running':
-      return m.qmpStatus && m.qmpStatus !== 'running' ? 'degraded' : 'healthy';
-    case 'stopped':
-      return 'failed';
-    default:
-      return 'unknown';
-  }
-}
-
 export function stateLabel(m: MachineView): string {
   if (m.error) return 'unknown';
   let s = m.state || 'unknown';
   if (m.qmpStatus && m.qmpStatus !== m.state) s += ` (${m.qmpStatus})`;
   if (m.lock) s += `, lock ${m.lock}`;
   return s;
-}
-
-export function diskTotal(m: MachineView): number {
-  return (m.disks || []).reduce((sum, d) => sum + (d.sizeBytes || 0), 0);
 }
