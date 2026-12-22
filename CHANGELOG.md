@@ -24,6 +24,7 @@ Versions follow [Semantic Versioning](https://semver.org).
 - Clusters with more than 50 machines keep their control plane in the list, and the notice about the cut is at the top ([#16](https://github.com/pkalin/argoplane-proxmox/pull/16))
 - A rollout of the backend gives running requests 25 seconds to finish instead of 5 ([#17](https://github.com/pkalin/argoplane-proxmox/pull/17))
 - A refresh slower than the interval is waited for. Before, the next one cancelled it, and a late answer could replace a newer one. ([#19](https://github.com/pkalin/argoplane-proxmox/pull/19))
+- The install steps grant the pool to the Proxmox user too. With the grant on the token alone, a new installation sees no VMs. ([#20](https://github.com/pkalin/argoplane-proxmox/pull/20))
 - `APPLICATION_NAMESPACES` with only commas no longer allows every namespace ([#17](https://github.com/pkalin/argoplane-proxmox/pull/17))
 - The release scans the arm64 images too, not only amd64 ([#11](https://github.com/pkalin/argoplane-proxmox/pull/11))
 
