@@ -24,11 +24,11 @@ Shows the [Proxmox VE](https://www.proxmox.com/) VM behind each [Cluster API](ht
 
 ## Requirements
 
-- ArgoPlane chart newer than 1.8.0 (external extensions, [#140](https://github.com/natrontech/argoplane/pull/140))
+- ArgoPlane chart 1.9.0 or newer
 - The backend runs on the Cluster API management cluster and can reach the Proxmox API (8006)
 - CAPMOX with `infrastructure.cluster.x-k8s.io/v1alpha2`
 
-Tested with Argo CD 3.6.7, ArgoPlane chart `main` at `e077892`, three Proxmox VE nodes, four workload clusters.
+Tested with Argo CD 3.6.7, ArgoPlane chart 1.9.0-rc.1, three Proxmox VE nodes, four workload clusters.
 
 ## Install
 
@@ -82,7 +82,7 @@ Tested with Argo CD 3.6.7, ArgoPlane chart `main` at `e077892`, three Proxmox VE
 | `PROXMOX_TOKEN_ID` | required | `user@realm!name` |
 | `PROXMOX_TOKEN_SECRET` | required | |
 | `PROXMOX_CA_PEM` | system roots | CA as PEM text |
-| `PROXMOX_CA_FILE` | system roots | CA as a file; the chart cannot mount one yet ([#141](https://github.com/natrontech/argoplane/pull/141)) |
+| `PROXMOX_CA_FILE` | system roots | CA as a file, mounted with `volumes` and `volumeMounts` of the extension in the chart. Set this or `PROXMOX_CA_PEM` |
 | `APPLICATION_NAMESPACES` | `ARGOCD_NAMESPACE` | Where Applications are read from, comma-separated |
 | `ARGOCD_NAMESPACE` | own namespace | Set by the chart |
 | `CLUSTER_NAME`, `CLUSTER_SERVER` | off, set in the example | Refuse Applications whose destination matches neither. Without them, an Application on another cluster can read VMs of a namespace with the same name here. |
@@ -100,7 +100,7 @@ Applications outside the Argo CD namespace: list their namespaces in `APPLICATIO
 - VM data is returned only if the VM's SMBIOS UUID matches `spec.providerID`.
 - Charts start when the ProxmoxMachine and its VM were created. Proxmox keeps history by VM ID, so older values can belong to an earlier VM with the same ID.
 - TLS is always verified and redirects are not followed.
-- At most 10 calls to Proxmox run at once per backend pod, for all users together.
+- At most 10 calls to Proxmox run at once per backend pod, and at most 5 of them for one user.
 
 Images are signed with cosign and carry an SBOM and SLSA provenance:
 
