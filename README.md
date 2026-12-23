@@ -105,8 +105,8 @@ Applications outside the Argo CD namespace: list their namespaces in `APPLICATIO
 Images are signed with cosign and carry an SBOM and SLSA provenance:
 
 ```bash
-cosign verify ghcr.io/pkalin/argoplane-proxmox-backend:0.2.0 \
-  --certificate-identity https://github.com/pkalin/argoplane-proxmox/.github/workflows/release.yml@refs/tags/v0.2.0 \
+cosign verify ghcr.io/pkalin/argoplane-proxmox-backend:0.2.1 \
+  --certificate-identity https://github.com/pkalin/argoplane-proxmox/.github/workflows/release.yml@refs/tags/v0.2.1 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 

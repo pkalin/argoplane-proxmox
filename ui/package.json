@@ -1,6 +1,6 @@
 {
   "name": "argoplane-proxmox-ui",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "ArgoPlane Proxmox - the Proxmox VE VM behind each Cluster API ProxmoxMachine, read-only",
   "scripts": {
