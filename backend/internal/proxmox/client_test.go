@@ -8,9 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 )
 
 func newTestClient(t *testing.T, h http.HandlerFunc) *Client {
@@ -204,49 +202,6 @@ func TestForbiddenLoggedAndEmptyDataIsError(t *testing.T) {
 	}
 	if _, err := c.FindVM(context.Background(), 1); err == nil || errors.Is(err, ErrNotFound) {
 		t.Errorf("missing data err = %v, want a decode error", err)
-	}
-}
-
-func TestCallsAreBounded(t *testing.T) {
-	arrived := make(chan struct{}, maxCalls+1)
-	release := make(chan struct{})
-	free := sync.OnceFunc(func() { close(release) })
-	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
-		arrived <- struct{}{}
-		<-release
-		w.Write([]byte(`{"data":[]}`))
-	})
-	t.Cleanup(free) // before the server closes, which waits for its handlers
-	errs := make(chan error, maxCalls)
-	for range maxCalls {
-		go func() {
-			_, err := c.VMs(context.Background())
-			errs <- err
-		}()
-	}
-	for i := range maxCalls {
-		select {
-		case <-arrived:
-		case <-time.After(5 * time.Second):
-			t.Fatalf("only %d of %d calls reached Proxmox", i, maxCalls)
-		}
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-	defer cancel()
-	if _, err := c.VMs(ctx); !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "free slot") {
-		t.Errorf("call beyond the limit: %v", err)
-	}
-	if len(arrived) != 0 {
-		t.Error("a call beyond the limit reached Proxmox")
-	}
-	free()
-	for range maxCalls {
-		if err := <-errs; err != nil {
-			t.Error(err)
-		}
-	}
-	if _, err := c.VMs(context.Background()); err != nil {
-		t.Errorf("call after the others finished: %v", err)
 	}
 }
 

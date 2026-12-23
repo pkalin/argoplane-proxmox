@@ -36,7 +36,7 @@ type ClusterHistoryView struct {
 // ClusterHistory handles GET /api/v1/cluster/history?namespace=&name=&range=.
 // Every VM passes the same UUID check as in the cluster view.
 func (h *Handler) ClusterHistory(w http.ResponseWriter, r *http.Request) {
-	r, cancel := withDeadline(r)
+	r, cancel := withLimits(r)
 	defer cancel()
 	q := r.URL.Query()
 	ns, name, timeframe := q.Get("namespace"), q.Get("name"), q.Get("range")
