@@ -57,7 +57,7 @@ type HistoryView struct {
 // History handles GET /api/v1/machine/history?namespace=&name=&range= for a
 // ProxmoxMachine. The VM passes the same UUID check as in the machine view.
 func (h *Handler) History(w http.ResponseWriter, r *http.Request) {
-	r, cancel := withDeadline(r)
+	r, cancel := withLimits(r)
 	defer cancel()
 	q := r.URL.Query()
 	ns, name, timeframe := q.Get("namespace"), q.Get("name"), q.Get("range")

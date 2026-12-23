@@ -29,19 +29,14 @@ var ErrNotFound = errors.New("vm not visible to this token")
 // few hundred bytes per VM.
 const maxBody = 4 << 20
 
-// maxCalls is how many calls to Proxmox may run at once. Others wait for a free
-// slot until the deadline of their request.
-const maxCalls = 10
-
 var validNode = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$`)
 
 // Client talks to one Proxmox VE API endpoint with an API token.
 type Client struct {
-	base *url.URL
-	auth string
-	http *http.Client
-	// slots bounds the calls to Proxmox over all requests and users.
-	slots chan struct{}
+	base  *url.URL
+	auth  string
+	http  *http.Client
+	limit *limiter
 }
 
 // Config holds what New needs. TokenID is "user@realm!name"; TokenSecret is
@@ -78,7 +73,7 @@ func New(cfg Config) (*Client, error) {
 	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: cfg.RootCAs}
 	return &Client{
 		base:  u,
-		slots: make(chan struct{}, maxCalls),
+		limit: newLimiter(),
 		auth:  "PVEAPIToken=" + cfg.TokenID + "=" + cfg.TokenSecret,
 		http: &http.Client{
 			Timeout:   timeout,
@@ -91,12 +86,11 @@ func New(cfg Config) (*Client, error) {
 
 // get sends one GET to /api2/json/<p> and decodes the "data" member into out.
 func (c *Client) get(ctx context.Context, p string, query url.Values, out any) error {
-	select {
-	case c.slots <- struct{}{}:
-		defer func() { <-c.slots }()
-	case <-ctx.Done():
-		return fmt.Errorf("proxmox GET %s: wait for a free slot: %w", p, ctx.Err())
+	release, err := c.limit.acquire(ctx)
+	if err != nil {
+		return fmt.Errorf("proxmox GET %s: wait for a free slot: %w", p, err)
 	}
+	defer release()
 	u := *c.base
 	u.Path = u.Path + "/api2/json/" + p
 	u.RawQuery = query.Encode()

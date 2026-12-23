@@ -114,15 +114,17 @@ func New(kube dynamic.Interface, pve VMReader, auth *Authorizer) *Handler {
 	return &Handler{kube: kube, pve: pve, auth: auth}
 }
 
-// withDeadline gives the request context the RequestTimeout deadline.
-func withDeadline(r *http.Request) (*http.Request, context.CancelFunc) {
+// withLimits gives the request context the RequestTimeout deadline and the user
+// whose limit of Proxmox calls it counts against.
+func withLimits(r *http.Request) (*http.Request, context.CancelFunc) {
 	ctx, cancel := context.WithTimeout(r.Context(), RequestTimeout)
+	ctx = proxmox.WithUser(ctx, r.Header.Get("Argocd-Username"))
 	return r.WithContext(ctx), cancel
 }
 
 // Machine handles GET /api/v1/machine?namespace=&name= for a ProxmoxMachine.
 func (h *Handler) Machine(w http.ResponseWriter, r *http.Request) {
-	r, cancel := withDeadline(r)
+	r, cancel := withLimits(r)
 	defer cancel()
 	ns, name := r.URL.Query().Get("namespace"), r.URL.Query().Get("name")
 	if !h.auth.Authorize(w, r, ns, name) {
@@ -154,7 +156,7 @@ func (h *Handler) machine(w http.ResponseWriter, r *http.Request, ns, name strin
 // Cluster handles GET /api/v1/cluster?namespace=&name= for a Cluster API
 // Cluster: every ProxmoxMachine labelled with its name.
 func (h *Handler) Cluster(w http.ResponseWriter, r *http.Request) {
-	r, cancel := withDeadline(r)
+	r, cancel := withLimits(r)
 	defer cancel()
 	ns, name := r.URL.Query().Get("namespace"), r.URL.Query().Get("name")
 	if !h.auth.Authorize(w, r, ns, name) {
