@@ -32,7 +32,7 @@ func fakeProxmoxAPI(t *testing.T) (*proxmox.Client, func() []string) {
 		switch r.URL.Path {
 		case "/api2/json/cluster/resources":
 			w.Write([]byte(`{"data":[
-				{"id":"qemu/105","vmid":105,"type":"qemu","node":"node2","name":"worker-a","status":"running","pool":"k8s","tags":"k8s"},
+				{"id":"qemu/105","vmid":105,"type":"qemu","node":"node2","name":"worker-a","status":"running","pool":"k8s","tags":"k8s","maxcpu":4,"cpu":0.25,"maxmem":8589934592,"mem":1073741824,"uptime":7100},
 				{"id":"qemu/106","vmid":106,"type":"qemu","node":"node1","name":"someone-else","status":"running","pool":"other"}]}`))
 		case "/api2/json/nodes/node2/qemu/105/config":
 			w.Write([]byte(`{"data":{"cores":4,"sockets":1,"smbios1":"uuid=` + strings.ToUpper(uuid105) + `","scsi0":"local-lvm:vm-105-disk-0,size=40G","ide2":"none,media=cdrom"}}`))
@@ -101,8 +101,13 @@ func TestAgainstFakeProxmoxAPI(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("cluster: status %d body %v", w.Code, body)
 	}
-	if ms, _ := body["machines"].([]any); len(ms) != 3 {
-		t.Errorf("cluster machines %v", body["machines"])
+	ms, _ := body["machines"].([]any)
+	if len(ms) != 3 {
+		t.Fatalf("cluster machines %v", body["machines"])
+	}
+	// These values differ from those of status/current, so the row is their source.
+	if row := ms[0].(map[string]any); row["cpuUsage"] != 0.25 || row["memoryUsedBytes"] != float64(1<<30) || row["uptimeSeconds"] != float64(7100) || row["cpus"] != float64(4) {
+		t.Errorf("worker-a in the cluster view %v", row)
 	}
 
 	w, _ = do(t, h.Machine, "/api/v1/machine?namespace=team-b&name=worker-s", "argocd:team-a")

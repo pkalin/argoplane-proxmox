@@ -36,7 +36,7 @@ const (
 	deploymentNameLabel   = "cluster.x-k8s.io/deployment-name"
 )
 
-// maxMachines bounds the Cluster view, which costs two Proxmox calls per VM and
+// maxMachines bounds the Cluster view, which costs one Proxmox call per VM and
 // one for the VM list.
 const maxMachines = 50
 
@@ -174,7 +174,7 @@ func (h *Handler) Cluster(w http.ResponseWriter, r *http.Request) {
 			out.Machines[i].Error = outOfTime
 			return
 		}
-		out.Machines[i] = h.view(ctx, &items[i], find)
+		out.Machines[i] = h.row(ctx, &items[i], find)
 	})
 	WriteJSON(w, out)
 }
@@ -296,13 +296,43 @@ func (h *Handler) identify(ctx context.Context, obj *unstructured.Unstructured,
 	return v, &identifiedVM{res: res, cfg: cfg}
 }
 
-// view reads the VM behind a ProxmoxMachine.
+// view reads the VM behind a ProxmoxMachine, with its live state.
 func (h *Handler) view(ctx context.Context, obj *unstructured.Unstructured,
 	find func(context.Context, int) (*proxmox.Resource, error)) MachineView {
 	v, vm := h.identify(ctx, obj, find)
 	if vm == nil {
 		return v
 	}
+	v.describe(vm)
+	st, err := h.pve.VMStatus(ctx, vm.res.Node, v.VMID)
+	if err != nil {
+		v.Error = pveError(err, v)
+		return v
+	}
+	v.setLive(st)
+	return v
+}
+
+// row is view for the Cluster view: the state comes from the VM list, which
+// Proxmox updates every few seconds, so it costs no call of its own.
+func (h *Handler) row(ctx context.Context, obj *unstructured.Unstructured,
+	find func(context.Context, int) (*proxmox.Resource, error)) MachineView {
+	v, vm := h.identify(ctx, obj, find)
+	if vm == nil {
+		return v
+	}
+	v.describe(vm)
+	st := vm.res.Live()
+	if st == nil {
+		v.Error = "Proxmox has no current state of this VM"
+		return v
+	}
+	v.setLive(st)
+	return v
+}
+
+// describe fills in what the VM list and the configuration say about a VM.
+func (v *MachineView) describe(vm *identifiedVM) {
 	res, cfg := vm.res, vm.cfg
 	v.Node, v.VMName, v.Pool, v.State = res.Node, res.Name, res.Pool, res.Status
 	if res.Tags != "" {
@@ -312,16 +342,12 @@ func (h *Handler) view(ctx context.Context, obj *unstructured.Unstructured,
 	v.Cores = proxmox.Int(cfg, "cores", 1)
 	v.CPUType = proxmox.String(cfg, "cpu")
 	v.Disks = proxmox.Disks(cfg)
+}
 
-	st, err := h.pve.VMStatus(ctx, res.Node, v.VMID)
-	if err != nil {
-		v.Error = pveError(err, v)
-		return v
-	}
+func (v *MachineView) setLive(st *proxmox.Status) {
 	v.State, v.QMPStatus, v.Lock = st.Status, st.QMPStatus, st.Lock
 	v.UptimeSec, v.CPUs, v.CPUUsage = st.Uptime, int(st.CPUs), st.CPU
 	v.MemoryBytes, v.MemoryUsed = st.MaxMem, st.Mem
-	return v
 }
 
 // role reads whether a machine is a control plane machine and which group it

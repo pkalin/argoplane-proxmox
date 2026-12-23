@@ -158,6 +158,27 @@ type Resource struct {
 	MaxCPU   float64 `json:"maxcpu"`
 	MaxMem   int64   `json:"maxmem"`
 	MaxDisk  int64   `json:"maxdisk"`
+	CPU      float64 `json:"cpu"`
+	Mem      int64   `json:"mem"`
+	Uptime   int64   `json:"uptime"`
+	Lock     string  `json:"lock"`
+}
+
+// Live returns the state in a row as VMStatus would. A row has one status where
+// VMStatus has two: for a VM with a running process it is the state inside QEMU,
+// such as "paused". It is nil when Proxmox has no current state, as for a VM on
+// a node that stopped reporting.
+func (r *Resource) Live() *Status {
+	s := &Status{Status: r.Status, QMPStatus: r.Status, Name: r.Name, CPUs: r.MaxCPU, CPU: r.CPU,
+		MaxMem: r.MaxMem, Mem: r.Mem, Uptime: r.Uptime, Lock: r.Lock}
+	switch r.Status {
+	case "running", "stopped":
+	case "", "unknown":
+		return nil
+	default:
+		s.Status = "running"
+	}
+	return s
 }
 
 // VMs returns every VM and container the token can see, one call for the
