@@ -2,6 +2,24 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.2.1] - 2026-12-23
+
+### Added
+
+- The log line of a request has its HTTP status and says when the browser left before the answer. A read that ends for that reason is no longer logged as an error. ([#24](https://github.com/pkalin/argoplane-proxmox/pull/24))
+
+### Changed
+
+- The `Cluster` tab makes one call to Proxmox per machine instead of two. State, CPU, memory and uptime come from the VM list, which Proxmox refreshes every few seconds. A VM without a current state there, for example on a host that stopped reporting, is shown as unknown. ([#22](https://github.com/pkalin/argoplane-proxmox/pull/22))
+- At most 5 of the 10 calls to Proxmox that run at once can belong to one user, so one user with many tabs open no longer holds up the others ([#23](https://github.com/pkalin/argoplane-proxmox/pull/23))
+- The UI uses the final `@argoplane/shared` 1.9.0 ([#25](https://github.com/pkalin/argoplane-proxmox/pull/25))
+
+### Fixed
+
+- The README names ArgoPlane chart 1.9.0 as the oldest supported one and says how to mount a CA file ([#26](https://github.com/pkalin/argoplane-proxmox/pull/26))
+
+No new permission is needed in Proxmox or Kubernetes.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added
@@ -41,5 +59,6 @@ First release.
 - `Cluster` tab: all machines of a cluster, each linked to its `ProxmoxMachine` ([#6](https://github.com/pkalin/argoplane-proxmox/pull/6), [#8](https://github.com/pkalin/argoplane-proxmox/pull/8))
 - Images for amd64 and arm64, signed with cosign, with SBOM and SLSA provenance
 
+[0.2.1]: https://github.com/pkalin/argoplane-proxmox/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/pkalin/argoplane-proxmox/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/pkalin/argoplane-proxmox/releases/tag/v0.1.0
