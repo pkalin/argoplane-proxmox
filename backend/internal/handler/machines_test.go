@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -72,6 +73,7 @@ type fakePVE struct {
 	mu         sync.Mutex // the Cluster view calls from several goroutines
 	calls      []string
 	uuid       map[int]string
+	state      string // of every VM in the list, "running" when empty
 	configErr  error
 	historyErr error
 	peaksErr   error
@@ -92,7 +94,7 @@ func (f *fakePVE) record(ctx context.Context, call string) {
 }
 
 func (f *fakePVE) resource(vmid int) proxmox.Resource {
-	return proxmox.Resource{VMID: vmid, Type: "qemu", Node: "node2", Name: "worker", Pool: "k8s", Status: "running", Tags: "k8s;team-a"}
+	return proxmox.Resource{VMID: vmid, Type: "qemu", Node: "node2", Name: "worker", Pool: "k8s", Status: cmp.Or(f.state, "running"), Tags: "k8s;team-a"}
 }
 
 func (f *fakePVE) FindVM(ctx context.Context, vmid int) (*proxmox.Resource, error) {

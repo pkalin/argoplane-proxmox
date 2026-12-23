@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -67,7 +68,7 @@ func TestHandlersSetDeadline(t *testing.T) {
 	}
 }
 
-// the Cluster view reads the VM list once, not once per machine.
+// the Cluster view reads the VM list once and the configuration of each VM.
 func TestClusterListsVMsOnce(t *testing.T) {
 	pve := &fakePVE{uuid: map[int]string{105: uuid105, 106: "11111111-2222-3333-4444-555555555555"}}
 	h := newHandler(t, pve)
@@ -75,17 +76,9 @@ func TestClusterListsVMsOnce(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d", w.Code)
 	}
-	lists, finds := 0, 0
-	for _, c := range pve.calls {
-		switch c {
-		case "list":
-			lists++
-		case "find":
-			finds++
-		}
-	}
-	if lists != 1 || finds != 0 {
-		t.Errorf("calls = %v, want one list and no find", pve.calls)
+	calls := slices.Sorted(slices.Values(pve.calls))
+	if want := []string{"config node2", "config node2", "list"}; !slices.Equal(calls, want) {
+		t.Errorf("calls = %v, want %v", calls, want)
 	}
 	ms := body["machines"].([]any)
 	if ms[0].(map[string]any)["node"] != "node2" || ms[1].(map[string]any)["node"] != "node2" {
@@ -187,5 +180,15 @@ func TestClusterNameMustFitALabel(t *testing.T) {
 	h := newHandler(t, &fakePVE{})
 	if w, _ := do(t, h.Cluster, "/api/v1/cluster?namespace=team-a&name="+strings.Repeat("a", 64), "argocd:team-a"); w.Code != http.StatusBadRequest {
 		t.Errorf("status %d, want 400", w.Code)
+	}
+}
+
+// a node that stopped reporting must not show its VMs as idle.
+func TestClusterSaysWhenProxmoxHasNoState(t *testing.T) {
+	h := newHandler(t, &fakePVE{uuid: map[int]string{105: uuid105}, state: "unknown"})
+	_, body := do(t, h.Cluster, "/api/v1/cluster?namespace=team-a&name=ci", "argocd:team-a")
+	row := body["machines"].([]any)[0].(map[string]any)
+	if row["error"] != "Proxmox has no current state of this VM" || row["node"] != "node2" {
+		t.Errorf("machine %v", row)
 	}
 }

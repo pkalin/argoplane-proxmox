@@ -260,3 +260,24 @@ func TestCreated(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveKeepsTheStateInsideQEMU(t *testing.T) {
+	for _, tc := range []struct{ row, status, qmp string }{
+		{"running", "running", "running"},
+		{"stopped", "stopped", "stopped"},
+		{"paused", "running", "paused"},
+		{"io-error", "running", "io-error"},
+	} {
+		r := Resource{Status: tc.row, Lock: "backup", MaxCPU: 4, CPU: 0.5, MaxMem: 8, Mem: 3, Uptime: 60}
+		got := *r.Live()
+		want := Status{Status: tc.status, QMPStatus: tc.qmp, Lock: "backup", CPUs: 4, CPU: 0.5, MaxMem: 8, Mem: 3, Uptime: 60}
+		if got != want {
+			t.Errorf("%s: %+v, want %+v", tc.row, got, want)
+		}
+	}
+	for _, status := range []string{"", "unknown"} {
+		if got := (&Resource{Status: status}).Live(); got != nil {
+			t.Errorf("%q: %+v, want nil", status, got)
+		}
+	}
+}
