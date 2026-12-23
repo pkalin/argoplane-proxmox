@@ -146,7 +146,7 @@ func (h *Handler) machine(w http.ResponseWriter, r *http.Request, ns, name strin
 			WriteError(w, http.StatusNotFound, "proxmoxmachine not found")
 			return nil, false
 		}
-		slog.Error("get proxmoxmachine", "namespace", ns, "name", name, "error", err)
+		logFailure(err, "get proxmoxmachine", "namespace", ns, "name", name)
 		WriteError(w, http.StatusBadGateway, "could not read the proxmoxmachine")
 		return nil, false
 	}
@@ -195,7 +195,7 @@ func (h *Handler) clusterMachines(w http.ResponseWriter, r *http.Request, ns, na
 		LabelSelector: clusterNameLabel + "=" + name,
 	})
 	if err != nil {
-		slog.Error("list proxmoxmachines", "namespace", ns, "cluster", name, "error", err)
+		logFailure(err, "list proxmoxmachines", "namespace", ns, "cluster", name)
 		WriteError(w, http.StatusBadGateway, "could not list proxmoxmachines")
 		return nil, false, false
 	}
@@ -384,6 +384,6 @@ func pveError(err error, v MachineView) string {
 	if errors.Is(err, proxmox.ErrNotFound) {
 		return "Proxmox shows no VM with this ID to the read-only token"
 	}
-	slog.Error("proxmox read failed", "namespace", v.Namespace, "name", v.Name, "vmid", v.VMID, "error", err)
+	logFailure(err, "proxmox read failed", "namespace", v.Namespace, "name", v.Name, "vmid", v.VMID)
 	return "Proxmox API read failed"
 }

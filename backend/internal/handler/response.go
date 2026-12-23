@@ -1,7 +1,10 @@
 package handler
 
 import (
+	"cmp"
+	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -32,14 +35,49 @@ func write(w http.ResponseWriter, status int, body []byte) {
 	_, _ = w.Write(body) // the browser may be gone
 }
 
-// Timed logs how long a request took. Proxmox answers most of it, so this shows
-// when it is slow.
+// statusRecorder remembers the status a handler sent.
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (s *statusRecorder) WriteHeader(status int) {
+	if s.status == 0 {
+		s.status = status
+	}
+	s.ResponseWriter.WriteHeader(status)
+}
+
+// Write sends status 200 when no status was sent before, as net/http does.
+func (s *statusRecorder) Write(b []byte) (int, error) {
+	if s.status == 0 {
+		s.status = http.StatusOK
+	}
+	return s.ResponseWriter.Write(b)
+}
+
+// Timed logs how long a request took and how it ended. Proxmox answers most of
+// it, so this shows when it is slow. A request is cancelled when the browser
+// leaves before the answer; nobody received the logged status then.
 func Timed(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		next(w, r)
+		rec := &statusRecorder{ResponseWriter: w}
+		next(rec, r)
 		q := r.URL.Query()
 		slog.Info("request done", "path", r.URL.Path, "namespace", q.Get("namespace"), "name", q.Get("name"),
-			"range", q.Get("range"), "duration_ms", time.Since(start).Milliseconds())
+			"range", q.Get("range"), "duration_ms", time.Since(start).Milliseconds(),
+			"status", cmp.Or(rec.status, http.StatusOK), "cancelled", errors.Is(r.Context().Err(), context.Canceled))
 	}
+}
+
+// logFailure logs a failed read, except when it failed because the browser left:
+// that is no fault to look into.
+func logFailure(err error, msg string, args ...any) {
+	args = append(args, "error", err)
+	if errors.Is(err, context.Canceled) {
+		slog.Debug(msg+": request cancelled", args...)
+		return
+	}
+	slog.Error(msg, args...)
 }
