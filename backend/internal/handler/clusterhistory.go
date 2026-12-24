@@ -31,10 +31,12 @@ type ClusterHistoryView struct {
 	Times     []int64          `json:"times"`
 	Machines  []MachineHistory `json:"machines"`
 	Truncated bool             `json:"truncated,omitempty"`
+	// Source is set when the data comes from Prometheus.
+	Source string `json:"source,omitempty"`
 }
 
 // ClusterHistory handles GET /api/v1/cluster/history?namespace=&name=&range=.
-// Every VM passes the same UUID check as in the cluster view.
+// Every VM passes the same check as in the cluster view.
 func (h *Handler) ClusterHistory(w http.ResponseWriter, r *http.Request) {
 	r, cancel := withLimits(r)
 	defer cancel()
@@ -54,8 +56,13 @@ func (h *Handler) ClusterHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	find := h.sharedFinder(ctx)
 	out := ClusterHistoryView{Range: timeframe, Machines: make([]MachineHistory, len(items)), Truncated: truncated}
+	if h.series != nil {
+		h.series.clusterHistory(ctx, items, &out)
+		WriteJSON(w, out)
+		return
+	}
+	find := h.sharedFinder(ctx)
 	rows := make([][]proxmox.Sample, len(items))
 	eachMachine(len(items), func(i int) {
 		out.Machines[i].Name = items[i].GetName()

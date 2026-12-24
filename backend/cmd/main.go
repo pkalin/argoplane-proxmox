@@ -63,6 +63,10 @@ type Config struct {
 	// PEM file with the CA that signed the Prometheus certificate. Empty means
 	// the system roots.
 	PrometheusCAFile string `envconfig:"PROMETHEUS_CA_FILE"`
+	// Label matchers added to every query for pve series, such as
+	// job="monitoring/pve-exporter". Needed when one Prometheus holds several
+	// Proxmox clusters.
+	PrometheusPVESelector string `envconfig:"PROMETHEUS_PVE_SELECTOR"`
 }
 
 // sources builds the clients of the configured data sources. At least one of
@@ -209,11 +213,17 @@ func run() error {
 		}
 		opts = append(opts, handler.WithNamespacePattern(re))
 	}
-	var vms handler.VMReader = handler.NoVMSource{}
-	if pve != nil {
-		vms = pve
+	selector, err := prometheus.ParseSelector(cfg.PrometheusPVESelector)
+	if err != nil {
+		return fmt.Errorf("PROMETHEUS_PVE_SELECTOR: %w", err)
 	}
-	h := handler.New(dyn, vms, handler.NewAuthorizer(dyn, opts...))
+	auth := handler.NewAuthorizer(dyn, opts...)
+	var h *handler.Handler
+	if pve != nil {
+		h = handler.New(dyn, pve, auth)
+	} else {
+		h = handler.NewFromPrometheus(dyn, prom, selector, auth)
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/machine", handler.Timed(h.Machine))

@@ -299,14 +299,3 @@ func TestClusterListsItsMachines(t *testing.T) {
 		t.Errorf("cross-team cluster status %d", w.Code)
 	}
 }
-
-// without a VM source a machine still shows what Kubernetes knows.
-func TestNoVMSource(t *testing.T) {
-	h := newHandler(t, NoVMSource{})
-	for _, fn := range []http.HandlerFunc{h.Machine, h.History} {
-		w, body := do(t, fn, "/api/v1/machine?namespace=team-a&name=worker-a&range=day", "argocd:team-a")
-		if w.Code != http.StatusOK || body["error"] != errNoVMSource.Error() || body["node"] != nil {
-			t.Errorf("status %d body %v", w.Code, body)
-		}
-	}
-}
