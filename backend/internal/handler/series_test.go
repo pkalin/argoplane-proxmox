@@ -306,9 +306,13 @@ func TestSeriesMachineAndCluster(t *testing.T) {
 		t.Errorf("wrong name leaked: %v", b)
 	}
 	// Two queries for the whole cluster, narrowed to its VMs and their hosts.
+	metrics := `__name__=~"` + strings.Join(stateMetrics, "|") + `"`
 	want := []string{
 		`max by (id, name, node, tags) (pve_guest_info{id=~"qemu/105|qemu/106"})`,
-		`min by (__name__, id) (pve_up{id=~"node/pve-01"}) or max by (__name__, id, state) ({__name__=~"` + strings.Join(stateMetrics, "|") + `",id=~"qemu/105"})`,
+		`min by (__name__, id) (pve_up{id=~"node/pve-01"})` +
+			` or max by (__name__, id, state) ({` + metrics + `,id=~"qemu/105"}` +
+			` and on (id) (pve_guest_info{id="qemu/105",name="worker-a"})` +
+			` unless on (id) (pve_guest_info{id="qemu/105",name!="worker-a"}))`,
 	}
 	if !slices.Equal(f.queries, want) {
 		t.Errorf("queries %q", f.queries)

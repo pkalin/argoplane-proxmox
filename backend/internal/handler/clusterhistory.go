@@ -62,7 +62,7 @@ func (h *Handler) ClusterHistory(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, out)
 		return
 	}
-	find := h.sharedFinder(ctx)
+	reads := h.kept(ctx)
 	rows := make([][]proxmox.Sample, len(items))
 	eachMachine(len(items), func(i int) {
 		out.Machines[i].Name = items[i].GetName()
@@ -70,17 +70,17 @@ func (h *Handler) ClusterHistory(w http.ResponseWriter, r *http.Request) {
 			out.Machines[i].Error = outOfTime
 			return
 		}
-		v, vm := h.identify(ctx, &items[i], find)
+		v, vm := h.identify(ctx, &items[i], reads)
 		if vm == nil {
 			out.Machines[i].Error = v.Error
 			return
 		}
-		got, err := h.pve.VMHistory(ctx, vm.res.Node, v.VMID, timeframe, proxmox.Average)
+		got, err := h.vmHistory(ctx, vm, v.VMID, timeframe, proxmox.Average)
 		if err != nil {
 			out.Machines[i].Error = pveError(err, v)
 			return
 		}
-		rows[i] = since(got, historyStart(&items[i], vm.cfg))
+		rows[i] = since(got.rows, historyStart(&items[i], got.cfg))
 	})
 	out.Times = align(rows, step, out.Machines)
 	WriteJSON(w, out)

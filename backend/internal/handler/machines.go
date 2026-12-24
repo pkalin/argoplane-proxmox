@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -17,6 +18,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 
+	"github.com/pkalin/argoplane-proxmox/backend/internal/cache"
 	"github.com/pkalin/argoplane-proxmox/backend/internal/limit"
 	"github.com/pkalin/argoplane-proxmox/backend/internal/proxmox"
 )
@@ -51,7 +53,6 @@ const RequestTimeout = 45 * time.Second
 
 // VMReader is the read-only part of the Proxmox client the handler uses.
 type VMReader interface {
-	FindVM(ctx context.Context, vmid int) (*proxmox.Resource, error)
 	VMs(ctx context.Context) ([]proxmox.Resource, error)
 	VMStatus(ctx context.Context, node string, vmid int) (*proxmox.Status, error)
 	VMConfig(ctx context.Context, node string, vmid int) (map[string]any, error)
@@ -118,6 +119,10 @@ type Handler struct {
 	pve    VMReader
 	series *seriesSource
 	auth   *Authorizer
+	// cache keeps the reads from Proxmox; nil reads every time.
+	cache *cache.Cache
+	// lists numbers the reads of the VM list.
+	lists atomic.Int64
 }
 
 // New returns a Handler.
@@ -151,7 +156,7 @@ func (h *Handler) Machine(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, views[0])
 		return
 	}
-	WriteJSON(w, h.view(r.Context(), obj, h.pve.FindVM))
+	WriteJSON(w, h.view(r.Context(), obj))
 }
 
 // machine reads a ProxmoxMachine. On failure it has written the response.
@@ -191,14 +196,14 @@ func (h *Handler) Cluster(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, out)
 		return
 	}
-	find := h.sharedFinder(ctx)
+	reads := h.kept(ctx)
 	eachMachine(len(items), func(i int) {
 		if ctx.Err() != nil {
 			out.Machines[i] = kubeView(&items[i])
 			out.Machines[i].Error = outOfTime
 			return
 		}
-		out.Machines[i] = h.row(ctx, &items[i], find)
+		out.Machines[i] = h.row(ctx, &items[i], reads)
 	})
 	WriteJSON(w, out)
 }
@@ -236,19 +241,6 @@ func (h *Handler) clusterMachines(w http.ResponseWriter, r *http.Request, ns, na
 	return items, false, true
 }
 
-// sharedFinder looks VMs up in one /cluster/resources read that serves every
-// machine, made only when the first machine needs it.
-func (h *Handler) sharedFinder(ctx context.Context) func(context.Context, int) (*proxmox.Resource, error) {
-	vms := sync.OnceValues(func() ([]proxmox.Resource, error) { return h.pve.VMs(ctx) })
-	return func(_ context.Context, vmid int) (*proxmox.Resource, error) {
-		rows, err := vms()
-		if err != nil {
-			return nil, err
-		}
-		return proxmox.Lookup(rows, vmid)
-	}
-}
-
 // eachMachine calls read for 0 to n-1, clusterWorkers at a time, and waits.
 func eachMachine(n int, read func(i int)) {
 	slots := make(chan struct{}, clusterWorkers)
@@ -265,9 +257,15 @@ func eachMachine(n int, read func(i int)) {
 
 // identifiedVM is a VM whose UUID matched the machine's providerID.
 type identifiedVM struct {
-	res *proxmox.Resource
-	cfg map[string]any
+	res  *proxmox.Resource
+	cfg  map[string]any
+	uuid string
 }
+
+// errOtherVM means the VM ID went to another VM.
+var errOtherVM = errors.New("vm uuid differs from providerID")
+
+const otherVM = "the VM with this ID is not this machine (UUID differs from providerID)"
 
 // kubeView holds what the ProxmoxMachine alone tells about a machine.
 func kubeView(obj *unstructured.Unstructured) MachineView {
@@ -305,19 +303,18 @@ func claim(obj *unstructured.Unstructured) (v MachineView, uuid string, ok bool)
 // carry the machine's providerID UUID, so a reused VM ID never shows another
 // VM. Without a VM the view carries the reason in Error, and nothing read from
 // Proxmox.
-func (h *Handler) identify(ctx context.Context, obj *unstructured.Unstructured,
-	find func(context.Context, int) (*proxmox.Resource, error)) (MachineView, *identifiedVM) {
+func (h *Handler) identify(ctx context.Context, obj *unstructured.Unstructured, reads vmReads) (MachineView, *identifiedVM) {
 	v, want, ok := claim(obj)
 	if !ok {
 		return v, nil
 	}
 
-	res, err := find(ctx, v.VMID)
+	res, err := reads.find(ctx, v.VMID)
 	if err != nil {
 		v.Error = pveError(err, v)
 		return v, nil
 	}
-	cfg, err := h.pve.VMConfig(ctx, res.Node, v.VMID)
+	cfg, err := reads.config(ctx, res, v.VMID)
 	if err != nil {
 		v.Error = pveError(err, v)
 		return v, nil
@@ -325,16 +322,21 @@ func (h *Handler) identify(ctx context.Context, obj *unstructured.Unstructured,
 	if proxmox.SMBIOSUUID(cfg) != want {
 		// Show nothing about a VM that is not this machine's.
 		slog.Warn("vm uuid does not match providerID", "namespace", v.Namespace, "name", v.Name, "vmid", v.VMID)
-		v.Error = "the VM with this ID is not this machine (UUID differs from providerID)"
+		v.Error = otherVM
 		return v, nil
 	}
-	return v, &identifiedVM{res: res, cfg: cfg}
+	// A configuration of another name than the row is not of the same moment.
+	if name := proxmox.String(cfg, "name"); name != "" && name != res.Name {
+		v.Error = "the VM changed while it was read"
+		return v, nil
+	}
+	return v, &identifiedVM{res: res, cfg: cfg, uuid: want}
 }
 
-// view reads the VM behind a ProxmoxMachine, with its live state.
-func (h *Handler) view(ctx context.Context, obj *unstructured.Unstructured,
-	find func(context.Context, int) (*proxmox.Resource, error)) MachineView {
-	v, vm := h.identify(ctx, obj, find)
+// view reads the VM behind a ProxmoxMachine, with its live state. Nothing of it
+// comes from the cache: identity and state must be of the same moment.
+func (h *Handler) view(ctx context.Context, obj *unstructured.Unstructured) MachineView {
+	v, vm := h.identify(ctx, obj, h.fresh())
 	if vm == nil {
 		return v
 	}
@@ -350,9 +352,8 @@ func (h *Handler) view(ctx context.Context, obj *unstructured.Unstructured,
 
 // row is view for the Cluster view: the state comes from the VM list, which
 // Proxmox updates every few seconds, so it costs no call of its own.
-func (h *Handler) row(ctx context.Context, obj *unstructured.Unstructured,
-	find func(context.Context, int) (*proxmox.Resource, error)) MachineView {
-	v, vm := h.identify(ctx, obj, find)
+func (h *Handler) row(ctx context.Context, obj *unstructured.Unstructured, reads vmReads) MachineView {
+	v, vm := h.identify(ctx, obj, reads)
 	if vm == nil {
 		return v
 	}
@@ -420,6 +421,9 @@ func addresses(obj *unstructured.Unstructured) []string {
 }
 
 func pveError(err error, v MachineView) string {
+	if errors.Is(err, errOtherVM) {
+		return otherVM
+	}
 	if errors.Is(err, proxmox.ErrNotFound) {
 		return "Proxmox shows no VM with this ID to the read-only token"
 	}

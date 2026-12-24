@@ -176,9 +176,14 @@ func (s *seriesSource) views(ctx context.Context, objs []unstructured.Unstructur
 	if len(matched) == 0 {
 		return views
 	}
-	var ids, nodes []string
+	var ids, nodes, named, renamed []string
 	for _, i := range matched {
 		ids = append(ids, guestID(views[i].VMID))
+		// The answer of identify can be older than this query, so the values of a
+		// VM count only while its ID has the machine's name alone.
+		id := prometheus.Equal("id", guestID(views[i].VMID))
+		named = append(named, "pve_guest_info"+s.selectorOf(id, prometheus.Equal("name", views[i].Name)))
+		renamed = append(renamed, "pve_guest_info"+s.selectorOf(id, prometheus.NotEqual("name", views[i].Name)))
 		if n := views[i].Node; n != "" && !slices.Contains(nodes, n) {
 			nodes = append(nodes, n)
 		}
@@ -190,9 +195,10 @@ func (s *seriesSource) views(ctx context.Context, objs []unstructured.Unstructur
 	for _, n := range nodes {
 		hosts = append(hosts, "node/"+n)
 	}
+	metrics := prometheus.AnyOf("__name__", stateMetrics)
 	found, err := s.prom.Query(ctx, "min by (__name__, id) (pve_up"+s.selectorOf(prometheus.AnyOf("id", hosts))+")"+
-		" or max by (__name__, id, state) ("+
-		s.selectorOf(prometheus.AnyOf("__name__", stateMetrics), prometheus.AnyOf("id", ids))+")")
+		" or max by (__name__, id, state) ("+s.selectorOf(metrics, prometheus.AnyOf("id", ids))+
+		" and on (id) ("+strings.Join(named, " or ")+") unless on (id) ("+strings.Join(renamed, " or ")+"))")
 	if err != nil {
 		logFailure(err, "prometheus read of state failed", "namespace", views[matched[0]].Namespace)
 		for _, i := range matched {

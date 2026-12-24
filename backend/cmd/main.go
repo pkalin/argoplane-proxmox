@@ -20,6 +20,7 @@ import (
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/rest"
 
+	"github.com/pkalin/argoplane-proxmox/backend/internal/cache"
 	"github.com/pkalin/argoplane-proxmox/backend/internal/handler"
 	"github.com/pkalin/argoplane-proxmox/backend/internal/prometheus"
 	"github.com/pkalin/argoplane-proxmox/backend/internal/proxmox"
@@ -67,7 +68,15 @@ type Config struct {
 	// job="monitoring/pve-exporter". Needed when one Prometheus holds several
 	// Proxmox clusters.
 	PrometheusPVESelector string `envconfig:"PROMETHEUS_PVE_SELECTOR"`
+
+	// How long a read from Proxmox or Prometheus is used again. 0 turns the
+	// cache off.
+	CacheTTL time.Duration `envconfig:"CACHE_TTL" default:"10s"`
 }
+
+// cacheSize bounds the cache, counted in VMs, history rows, series and points,
+// each a few hundred bytes at most.
+const cacheSize = 100_000
 
 // sources builds the clients of the configured data sources. At least one of
 // them is not nil when there is no error.
@@ -217,12 +226,17 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("PROMETHEUS_PVE_SELECTOR: %w", err)
 	}
+	if cfg.CacheTTL < 0 {
+		return errors.New("CACHE_TTL must not be negative")
+	}
+	reads := cache.New(cfg.CacheTTL, handler.RequestTimeout, cacheSize)
 	auth := handler.NewAuthorizer(dyn, opts...)
 	var h *handler.Handler
 	if pve != nil {
 		h = handler.New(dyn, pve, auth)
+		h.UseCache(reads)
 	} else {
-		h = handler.NewFromPrometheus(dyn, prom, selector, auth)
+		h = handler.NewFromPrometheus(dyn, handler.Cached(prom, reads), selector, auth)
 	}
 
 	mux := http.NewServeMux()

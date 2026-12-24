@@ -93,9 +93,9 @@ func TestHistoryPeaks(t *testing.T) {
 		timeframe, calls string
 		peaksErr         error
 	}{
-		{"hour", "history node2 hour AVERAGE", nil},
-		{"week", "history node2 week AVERAGE,history node2 week MAX", nil},
-		{"week", "history node2 week AVERAGE,history node2 week MAX", errors.New("no peaks")},
+		{"hour", "history node2 hour AVERAGE,config node2", nil},
+		{"week", "history node2 week AVERAGE,config node2,history node2 week MAX,config node2", nil},
+		{"week", "history node2 week AVERAGE,config node2,history node2 week MAX", errors.New("no peaks")},
 	}
 	for _, tc := range cases {
 		pve := &fakePVE{uuid: map[int]string{105: uuid105}, peaksErr: tc.peaksErr}
