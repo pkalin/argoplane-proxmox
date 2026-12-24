@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/pkalin/argoplane-proxmox/backend/internal/limit"
 )
 
 // ErrNotFound means the token cannot see a VM with the requested ID. Proxmox
@@ -36,7 +38,7 @@ type Client struct {
 	base  *url.URL
 	auth  string
 	http  *http.Client
-	limit *limiter
+	limit *limit.Limiter
 }
 
 // Config holds what New needs. TokenID is "user@realm!name"; TokenSecret is
@@ -69,11 +71,11 @@ func New(cfg Config) (*Client, error) {
 		timeout = 10 * time.Second
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.MaxIdleConnsPerHost = maxCalls
+	transport.MaxIdleConnsPerHost = limit.MaxCalls
 	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: cfg.RootCAs}
 	return &Client{
 		base:  u,
-		limit: newLimiter(),
+		limit: limit.New(),
 		auth:  "PVEAPIToken=" + cfg.TokenID + "=" + cfg.TokenSecret,
 		http: &http.Client{
 			Timeout:   timeout,
@@ -86,7 +88,7 @@ func New(cfg Config) (*Client, error) {
 
 // get sends one GET to /api2/json/<p> and decodes the "data" member into out.
 func (c *Client) get(ctx context.Context, p string, query url.Values, out any) error {
-	release, err := c.limit.acquire(ctx)
+	release, err := c.limit.Acquire(ctx)
 	if err != nil {
 		return fmt.Errorf("proxmox GET %s: wait for a free slot: %w", p, err)
 	}

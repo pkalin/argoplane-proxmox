@@ -97,3 +97,40 @@ func TestSplitList(t *testing.T) {
 		}
 	}
 }
+
+func TestSources(t *testing.T) {
+	t.Parallel()
+
+	pve := Config{ProxmoxURL: "https://pve:8006", ProxmoxTokenID: "a@pve!b", ProxmoxTokenSecret: "s"}
+	both := pve
+	both.PrometheusURL = "http://mimir/prometheus"
+	lostURL := both
+	lostURL.ProxmoxURL = ""
+
+	tests := []struct {
+		name              string
+		cfg               Config
+		wantPVE, wantProm bool
+		wantErr           bool
+	}{
+		{name: "none", wantErr: true},
+		{name: "proxmox", cfg: pve, wantPVE: true},
+		{name: "prometheus", cfg: Config{PrometheusURL: "http://mimir"}, wantProm: true},
+		{name: "both", cfg: both, wantPVE: true, wantProm: true},
+		{name: "proxmox without token", cfg: Config{ProxmoxURL: "https://pve:8006"}, wantErr: true},
+		{name: "token without proxmox url", cfg: lostURL, wantErr: true},
+		{name: "bad prometheus url", cfg: Config{PrometheusURL: "mimir"}, wantErr: true},
+		{name: "missing prometheus ca", cfg: Config{PrometheusURL: "https://mimir", PrometheusCAFile: "/absent"}, wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			p, m, err := sources(tt.cfg)
+			if (err != nil) != tt.wantErr || (p != nil) != tt.wantPVE || (m != nil) != tt.wantProm {
+				t.Fatalf("proxmox %v, prometheus %v, error %v", p != nil, m != nil, err)
+			}
+		})
+	}
+}

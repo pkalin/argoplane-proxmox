@@ -21,6 +21,7 @@ import (
 	"k8s.io/client-go/rest"
 
 	"github.com/pkalin/argoplane-proxmox/backend/internal/handler"
+	"github.com/pkalin/argoplane-proxmox/backend/internal/prometheus"
 	"github.com/pkalin/argoplane-proxmox/backend/internal/proxmox"
 )
 
@@ -40,15 +41,92 @@ type Config struct {
 	// Optional pattern every requested namespace must match, such as ^clusters-.
 	NamespacePattern string `envconfig:"NAMESPACE_PATTERN"`
 
-	ProxmoxURL         string `envconfig:"PROXMOX_URL" required:"true"`
-	ProxmoxTokenID     string `envconfig:"PROXMOX_TOKEN_ID" required:"true"`
-	ProxmoxTokenSecret string `envconfig:"PROXMOX_TOKEN_SECRET" required:"true"`
+	// VM data comes from the Proxmox API when PROXMOX_URL is set. At least one
+	// of PROXMOX_URL and PROMETHEUS_URL must be.
+	ProxmoxURL         string `envconfig:"PROXMOX_URL"`
+	ProxmoxTokenID     string `envconfig:"PROXMOX_TOKEN_ID"`
+	ProxmoxTokenSecret string `envconfig:"PROXMOX_TOKEN_SECRET"`
 	// PEM file with the CA that signed the Proxmox API certificate. Empty
 	// means the system roots.
 	ProxmoxCAFile string `envconfig:"PROXMOX_CA_FILE"`
 	// The same CA as PEM text, for deployments that cannot mount a file. It
 	// is added to PROXMOX_CA_FILE when both are set.
 	ProxmoxCAPEM string `envconfig:"PROXMOX_CA_PEM"`
+
+	// Base URL of the Prometheus query API, with its path prefix if it has one,
+	// such as http://mimir-gateway/prometheus.
+	PrometheusURL string `envconfig:"PROMETHEUS_URL"`
+	// Sent as X-Scope-OrgID, the tenant in Mimir.
+	PrometheusOrgID string `envconfig:"PROMETHEUS_ORG_ID"`
+	// File with a bearer token, read for every query. Needs https.
+	PrometheusTokenFile string `envconfig:"PROMETHEUS_TOKEN_FILE"`
+	// PEM file with the CA that signed the Prometheus certificate. Empty means
+	// the system roots.
+	PrometheusCAFile string `envconfig:"PROMETHEUS_CA_FILE"`
+}
+
+// sources builds the clients of the configured data sources. At least one of
+// them is not nil when there is no error.
+func sources(cfg Config) (*proxmox.Client, *prometheus.Client, error) {
+	if cfg.ProxmoxURL == "" && cfg.PrometheusURL == "" {
+		return nil, nil, errors.New("set PROXMOX_URL, PROMETHEUS_URL or both")
+	}
+
+	var pve *proxmox.Client
+	switch {
+	case cfg.ProxmoxURL != "":
+		roots, err := rootCAs(cfg.ProxmoxCAFile, cfg.ProxmoxCAPEM)
+		if err != nil {
+			return nil, nil, err
+		}
+		pve, err = proxmox.New(proxmox.Config{
+			URL:         cfg.ProxmoxURL,
+			TokenID:     cfg.ProxmoxTokenID,
+			TokenSecret: cfg.ProxmoxTokenSecret,
+			RootCAs:     roots,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+	case cfg.ProxmoxTokenID != "" || cfg.ProxmoxTokenSecret != "":
+		// A lost PROXMOX_URL must not move VM data to another source unnoticed.
+		return nil, nil, errors.New("a Proxmox token is set without PROXMOX_URL")
+	}
+
+	var prom *prometheus.Client
+	if cfg.PrometheusURL != "" {
+		roots, err := prometheusCAs(cfg.PrometheusCAFile)
+		if err != nil {
+			return nil, nil, err
+		}
+		prom, err = prometheus.New(prometheus.Config{
+			URL:       cfg.PrometheusURL,
+			OrgID:     cfg.PrometheusOrgID,
+			TokenFile: cfg.PrometheusTokenFile,
+			RootCAs:   roots,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	return pve, prom, nil
+}
+
+// prometheusCAs returns the pool of PROMETHEUS_CA_FILE, or nil for the system
+// roots.
+func prometheusCAs(file string) (*x509.CertPool, error) {
+	if file == "" {
+		return nil, nil
+	}
+	pem, err := os.ReadFile(file) //nolint:gosec // The path is the operator's own PROMETHEUS_CA_FILE setting.
+	if err != nil {
+		return nil, fmt.Errorf("read prometheus ca: %w", err)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(pem) {
+		return nil, errors.New("prometheus ca file holds no PEM certificate")
+	}
+	return roots, nil
 }
 
 // rootCAs returns the pool Proxmox certificates are verified against, or nil
@@ -96,17 +174,7 @@ func run() error {
 	}
 	setupLogging(cfg.LogLevel)
 
-	roots, err := rootCAs(cfg.ProxmoxCAFile, cfg.ProxmoxCAPEM)
-	if err != nil {
-		return err
-	}
-
-	pve, err := proxmox.New(proxmox.Config{
-		URL:         cfg.ProxmoxURL,
-		TokenID:     cfg.ProxmoxTokenID,
-		TokenSecret: cfg.ProxmoxTokenSecret,
-		RootCAs:     roots,
-	})
+	pve, prom, err := sources(cfg)
 	if err != nil {
 		return err
 	}
@@ -141,7 +209,11 @@ func run() error {
 		}
 		opts = append(opts, handler.WithNamespacePattern(re))
 	}
-	h := handler.New(dyn, pve, handler.NewAuthorizer(dyn, opts...))
+	var vms handler.VMReader = handler.NoVMSource{}
+	if pve != nil {
+		vms = pve
+	}
+	h := handler.New(dyn, vms, handler.NewAuthorizer(dyn, opts...))
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/machine", handler.Timed(h.Machine))
@@ -162,7 +234,7 @@ func run() error {
 	defer cancel()
 	errc := make(chan error, 1)
 	go func() {
-		slog.Info("starting proxmox backend", "port", cfg.Port, "proxmox", cfg.ProxmoxURL)
+		slog.Info("starting proxmox backend", "port", cfg.Port, "proxmox", cfg.ProxmoxURL, "prometheus", prom.URL())
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errc <- err
 		}
