@@ -12,7 +12,7 @@ import {
 } from '@argoplane/shared';
 import { fetchCluster } from '../api';
 import { ClusterView, ExtensionProps } from '../types';
-import { diskTotal, movedFrom, placement, memoryShare, sortMachines, summarize, vmStatus } from '../overview';
+import { diskTotal, guestText, movedFrom, placement, memoryShare, shareOf, sortMachines, summarize, vmStatus } from '../overview';
 import { bytes, percent, stateLabel, uptime } from './format';
 import { CLUSTER, MACHINE, isPrevious, linkable, scopeKey } from '../nodeLink';
 import { ClusterHistory } from './ClusterHistory';
@@ -66,6 +66,8 @@ const Panel: React.FC<ExtensionProps> = ({ resource, tree, application }) => {
   const total = summarize(machines);
   const hosts = placement(machines);
   const openable = linkable(tree, MACHINE, namespace);
+  const guests = machines.some((m) => m.guest);
+  const guestError = machines.find((m) => m.guest?.error)?.guest?.error;
   return (
     <div style={panel}>
       {error && <Note error>{error}</Note>}
@@ -74,6 +76,7 @@ const Panel: React.FC<ExtensionProps> = ({ resource, tree, application }) => {
           {h.controlPlanes} control plane machines run on {h.host}. Losing that host loses the control plane majority.
         </Note>
       ))}
+      {guestError && <Note error>Inside the VMs: {guestError}</Note>}
       {data?.truncated && <Note>This cluster has more than 50 machines. Only 50 are shown and counted, the control plane first.</Note>}
       <SectionHeader title="PROXMOX VMS" />
       {machines.length > 0 && (
@@ -89,7 +92,8 @@ const Panel: React.FC<ExtensionProps> = ({ resource, tree, application }) => {
       )}
       {data && machines.length === 0 && <EmptyState message="No ProxmoxMachines carry this cluster's name" />}
       {machines.length > 0 && (
-        <DataTable columns={['Machine', 'Role', 'VM ID', 'State', 'Host', 'CPU used', 'Memory', 'Disks', 'Uptime']}>
+        <DataTable columns={['Machine', 'Role', 'VM ID', 'State', 'Host', 'CPU used', 'Memory',
+          ...(guests ? ['In use inside', 'Pod requests'] : []), 'Disks', 'Uptime']}>
           {machines.map((m) => (
             <tr key={m.name} title={m.error || ''} onMouseEnter={() => setFocus(m.name)} onMouseLeave={() => setFocus(null)}
               style={{ background: focus === m.name ? colors.gray100 : undefined }}>
@@ -107,6 +111,14 @@ const Panel: React.FC<ExtensionProps> = ({ resource, tree, application }) => {
               </Cell>
               <Cell>{m.error ? '-' : <Meter fraction={m.cpuUsage}>{percent(m.cpuUsage)} of {m.cpus ?? '-'}</Meter>}</Cell>
               <Cell>{m.error ? '-' : <Meter fraction={memoryShare(m)}>{bytes(m.memoryUsedBytes)} / {bytes(m.memoryBytes)}</Meter>}</Cell>
+              {guests && (
+                <>
+                  <Cell>{m.guest
+                    ? <Meter fraction={shareOf(m.guest.memoryUsedBytes, m.memoryBytes)}>{guestText(m.guest, bytes).used}</Meter>
+                    : '-'}</Cell>
+                  <Cell>{m.guest ? `${guestText(m.guest, bytes).requestedMemory}, ${guestText(m.guest, bytes).requestedCpu} CPU` : '-'}</Cell>
+                </>
+              )}
               <Cell>{m.error ? '-' : bytes(diskTotal(m))}</Cell>
               <Cell isLast>{m.error ? m.error : uptime(m.uptimeSeconds)}</Cell>
             </tr>

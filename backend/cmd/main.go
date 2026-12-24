@@ -68,6 +68,14 @@ type Config struct {
 	// job="monitoring/pve-exporter". Needed when one Prometheus holds several
 	// Proxmox clusters.
 	PrometheusPVESelector string `envconfig:"PROMETHEUS_PVE_SELECTOR"`
+	// The labels of the node_exporter and kube-state-metrics series of the
+	// workload clusters, from which guest data comes.
+	PrometheusClusterLabel      string `envconfig:"PROMETHEUS_CLUSTER_LABEL" default:"cluster"`
+	PrometheusNodeExporterLabel string `envconfig:"PROMETHEUS_NODE_EXPORTER_NODE_LABEL" default:"instance"`
+	PrometheusKubeStateLabel    string `envconfig:"PROMETHEUS_KUBE_STATE_METRICS_NODE_LABEL" default:"node"`
+	// Comma-separated namespace/name=value for Clusters whose value of the
+	// cluster label is not their name.
+	PrometheusClusterValues string `envconfig:"PROMETHEUS_CLUSTER_VALUES"`
 
 	// How long a read from Proxmox or Prometheus is used again. 0 turns the
 	// cache off.
@@ -123,6 +131,46 @@ func sources(cfg Config) (*proxmox.Client, *prometheus.Client, error) {
 		}
 	}
 	return pve, prom, nil
+}
+
+var labelName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
+
+// guestConfig checks the settings of the guest data, whose label names become
+// part of queries.
+func guestConfig(cfg Config) (handler.GuestConfig, error) {
+	out := handler.GuestConfig{
+		ClusterLabel:          cfg.PrometheusClusterLabel,
+		NodeExporterNodeLabel: cfg.PrometheusNodeExporterLabel,
+		KubeStateNodeLabel:    cfg.PrometheusKubeStateLabel,
+		ClusterValues:         map[string]string{},
+	}
+	for name, label := range map[string]string{
+		"PROMETHEUS_CLUSTER_LABEL":                 out.ClusterLabel,
+		"PROMETHEUS_NODE_EXPORTER_NODE_LABEL":      out.NodeExporterNodeLabel,
+		"PROMETHEUS_KUBE_STATE_METRICS_NODE_LABEL": out.KubeStateNodeLabel,
+	} {
+		if !labelName.MatchString(label) || label == "__name__" {
+			return out, fmt.Errorf("%s: %q is not a label name", name, label)
+		}
+	}
+	// Two Clusters with one value would show each other's guest data.
+	taken := map[string]string{}
+	for _, entry := range splitList(cfg.PrometheusClusterValues) {
+		cluster, value, _ := strings.Cut(entry, "=")
+		namespace, name, _ := strings.Cut(cluster, "/")
+		if namespace == "" || name == "" || value == "" {
+			return out, fmt.Errorf("PROMETHEUS_CLUSTER_VALUES: %q is not namespace/name=value", entry)
+		}
+		if _, twice := out.ClusterValues[cluster]; twice {
+			return out, fmt.Errorf("PROMETHEUS_CLUSTER_VALUES: %s is listed twice", cluster)
+		}
+		if other, ok := taken[value]; ok {
+			return out, fmt.Errorf("PROMETHEUS_CLUSTER_VALUES: %s and %s have the same value %q", other, cluster, value)
+		}
+		taken[value] = cluster
+		out.ClusterValues[cluster] = value
+	}
+	return out, nil
 }
 
 // prometheusCAs returns the pool of PROMETHEUS_CA_FILE, or nil for the system
@@ -226,6 +274,10 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("PROMETHEUS_PVE_SELECTOR: %w", err)
 	}
+	guests, err := guestConfig(cfg)
+	if err != nil {
+		return err
+	}
 	if cfg.CacheTTL < 0 {
 		return errors.New("CACHE_TTL must not be negative")
 	}
@@ -237,6 +289,9 @@ func run() error {
 		h.UseCache(reads)
 	} else {
 		h = handler.NewFromPrometheus(dyn, handler.Cached(prom, reads), selector, auth)
+	}
+	if prom != nil {
+		h.UseGuests(handler.Cached(prom, reads), guests)
 	}
 
 	mux := http.NewServeMux()

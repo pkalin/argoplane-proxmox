@@ -15,6 +15,8 @@ extensions:
       # PROMETHEUS_URL: "http://mimir-gateway.mimir.svc/prometheus"
       # PROMETHEUS_ORG_ID: "<tenant>"
       # PROMETHEUS_PVE_SELECTOR: 'job="pve"'
+      # Only for Clusters whose value of the cluster label is not their name.
+      # PROMETHEUS_CLUSTER_VALUES: "team-a/ci=ci-a"
       # How long reads are used again (default 10s), "0" turns the cache off.
       # CACHE_TTL: "10s"
       # Only serve Applications that deploy to the cluster this backend runs on.

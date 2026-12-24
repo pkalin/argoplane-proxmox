@@ -1,5 +1,5 @@
 import type { Status } from '@argoplane/shared';
-import type { MachineView } from './types';
+import type { GuestView, MachineView } from './types';
 
 export function vmStatus(m: MachineView): Status {
   if (m.error) return 'unknown';
@@ -102,6 +102,21 @@ export function byHost(machines: MachineView[]): HostGroup[] {
     groups.set(host, [...(groups.get(host) || []), m]);
   }
   return [...groups].map(([host, ms]) => ({ host, machines: ms })).sort((a, b) => a.host.localeCompare(b.host));
+}
+
+// The part of a whole, undefined when either is unknown.
+export function shareOf(part?: number, whole?: number): number | undefined {
+  return part !== undefined && whole ? part / whole : undefined;
+}
+
+// The guest values of a machine as text. A missing series is unknown, never zero.
+export function guestText(g: GuestView, size: (n: number) => string) {
+  const memory = (n?: number) => (n === undefined ? 'unknown' : size(n));
+  return {
+    used: memory(g.memoryUsedBytes),
+    requestedMemory: memory(g.memoryRequestedBytes),
+    requestedCpu: g.cpuRequested === undefined ? 'unknown' : String(Number(g.cpuRequested.toFixed(2))),
+  };
 }
 
 export function memoryShare(m: MachineView): number | undefined {

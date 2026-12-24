@@ -5,6 +5,15 @@ export interface Disk {
   sizeBytes: number;
 }
 
+// What the workload cluster reports about the machine's node. A missing value is
+// unknown.
+export interface GuestView {
+  memoryUsedBytes?: number;
+  memoryRequestedBytes?: number;
+  cpuRequested?: number;
+  error?: string;
+}
+
 export interface MachineView {
   namespace: string;
   name: string;
@@ -30,6 +39,7 @@ export interface MachineView {
   memoryBytes?: number;
   memoryUsedBytes?: number;
   disks?: Disk[];
+  guest?: GuestView;
   error?: string;
 }
 

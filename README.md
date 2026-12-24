@@ -19,6 +19,7 @@ Shows the [Proxmox VE](https://www.proxmox.com/) VM behind each [Cluster API](ht
 (Sample data.)
 
 - Live values, refreshed every 30 seconds while the tab is visible. The backend keeps what it read for `CACHE_TTL` (10 seconds by default), so several viewers of a cluster cost one read.
+- With Prometheus, each machine also shows the memory in use inside the VM, without file cache, and the memory and CPU its pods request, see [Pro: Prometheus](#pro-prometheus).
 - Read-only: `GET` requests to Proxmox with a `VM.Audit` token, or queries to Prometheus. No VM actions (start, stop, console).
 - The values above are what the Proxmox API gives. Prometheus can replace the API and gives fewer of them, see [Requirements](#requirements).
 - Users see only the VMs of namespaces their Application manages, see [Security](#security).
@@ -42,8 +43,15 @@ This gives everything under [Features](#features). A VM is shown only if its SMB
 
 ### Pro: Prometheus
 
+Prometheus adds what runs inside the VMs, and can replace the Proxmox API.
+
 - Version 0.3.0 or newer of this extension
 - A Prometheus query API (Prometheus, Mimir or compatible) that the backend can reach. The ArgoPlane chart restricts only incoming traffic of the backend. If your cluster restricts egress too, allow the pods labelled `app.kubernetes.io/name: argoplane-proxmox-backend` to reach it, besides DNS and the Kubernetes API.
+- For the memory in use and the pod requests, from every workload cluster and in the same Prometheus:
+  - [node_exporter](https://github.com/prometheus/node_exporter) on each node: `node_memory_MemTotal_bytes` and `node_memory_MemAvailable_bytes`
+  - [kube-state-metrics](https://github.com/kubernetes/kube-state-metrics): `kube_pod_container_resource_requests` and `kube_pod_status_phase`, both. Check that an allowlist of series does not drop them
+  - a `cluster` label on these series whose value is the name of the Cluster API Cluster
+  - the node name, which is the name of the machine, in `instance` on node_exporter series and in `node` on kube-state-metrics series. Many setups put an address in `instance`; relabel it, or name another label with `PROMETHEUS_NODE_EXPORTER_NODE_LABEL`
 - To run without the Proxmox API: [prometheus-pve-exporter](https://github.com/prometheus-pve/prometheus-pve-exporter) 3.8.0 or newer, with `PVEAuditor` on `/` for its user (and its token, if the token has separate privileges), its cluster collectors on (`status` and `resources`, on by default) and its series in that Prometheus.
 - The pve series of one Proxmox cluster only. If one Prometheus or tenant holds several, `PROMETHEUS_PVE_SELECTOR` is needed to pick one, for example `job="pve-a"`. The backend ignores `instance` and `job` so that a replaced exporter pod does not interrupt anything, which also means it cannot tell two Proxmox clusters apart by itself: VMs with the same ID, name and host name would be merged. The `cluster` label of these series says where the exporter runs, not which cluster a VM is in. Select by a label that survives a restart of the exporter, not by a pod address.
 
@@ -56,7 +64,9 @@ Without `PROXMOX_URL`, VM data comes from the series of the exporter:
 | Missing | disk list, sockets, cores, CPU type, pool, QMP status (a paused VM looks running), memory on the host and waiting times |
 | Weaker | identity check: the series have no SMBIOS UUID, so a VM is shown if `pve_guest_info` has its ID only under the name of the ProxmoxMachine and on one host |
 
-With `PROXMOX_URL` set, VM data comes from the API and Prometheus is not queried.
+With `PROXMOX_URL` set, VM data comes from the API, and Prometheus is queried only for what runs inside the VMs.
+
+The other label names are settings: `PROMETHEUS_CLUSTER_LABEL` and `PROMETHEUS_KUBE_STATE_METRICS_NODE_LABEL`. If the label value of a cluster is not its name, or two Clusters in different namespaces have the same name, list them in `PROMETHEUS_CLUSTER_VALUES`, for example `team-a/ci=ci-a,team-b/ci=ci-b`. The backend does not start when two Clusters in the list have the same value, and a Cluster outside the list whose name is one of these values shows no guest data. A value without a series is shown as unknown, never as zero. Requests are those of the containers of pods that have not finished; init containers, including sidecars, and pod overhead are not counted.
 
 Tested with Argo CD 3.6.7, ArgoPlane chart 1.9.0-rc.1, three Proxmox VE nodes, four workload clusters.
 
@@ -104,6 +114,7 @@ For Prometheus without the Proxmox API, skip steps 1 and 2, and in step 3 set `P
 | "Prometheus has no VM with this ID" | The exporter does not see the VM, or `PROMETHEUS_PVE_SELECTOR` or `PROMETHEUS_ORG_ID` is wrong |
 | "Prometheus has several names for this VM ID", "shows this VM on several hosts" | Another Proxmox cluster has the same ID: set `PROMETHEUS_PVE_SELECTOR`. After a rename or migration that met an exporter restart it goes away within minutes |
 | "its name differs" | The VM with this ID has another name than the ProxmoxMachine |
+| Memory in use or requests "unknown" | The series is missing: check the `cluster` and node labels, the allowlist of kube-state-metrics and `PROMETHEUS_ORG_ID` |
 | "application deploys to a cluster this backend does not serve" | The Application's destination differs from `CLUSTER_NAME` and `CLUSTER_SERVER` |
 | New CA or token has no effect | Both are read at startup, restart the backend |
 | CA ConfigMap not found | Kustomize added a hash, set `disableNameSuffixHash: true` |
@@ -124,6 +135,10 @@ For Prometheus without the Proxmox API, skip steps 1 and 2, and in step 3 set `P
 | `PROMETHEUS_CA_FILE` | system roots | CA of Prometheus as a file |
 | `PROMETHEUS_PVE_SELECTOR` | off | Label matchers added to every query, such as `job="pve"` |
 | `CACHE_TTL` | `10s` | How long a read from Proxmox or Prometheus is used again, per pod. `0` turns it off. With the Proxmox API the view of a single machine is always read |
+| `PROMETHEUS_CLUSTER_LABEL` | `cluster` | Label of node_exporter and kube-state-metrics series that names the cluster |
+| `PROMETHEUS_CLUSTER_VALUES` | Cluster name | `namespace/name=value,...` for Clusters whose label value is not their name |
+| `PROMETHEUS_NODE_EXPORTER_NODE_LABEL` | `instance` | Label of node_exporter series that holds the node name |
+| `PROMETHEUS_KUBE_STATE_METRICS_NODE_LABEL` | `node` | Label of kube-state-metrics series that holds the node name |
 | `APPLICATION_NAMESPACES` | `ARGOCD_NAMESPACE` | Where Applications are read from, comma-separated |
 | `ARGOCD_NAMESPACE` | own namespace | Set by the chart |
 | `CLUSTER_NAME`, `CLUSTER_SERVER` | off, set in the example | Refuse Applications whose destination matches neither. Without them, an Application on another cluster can read VMs of a namespace with the same name here. |
@@ -143,6 +158,7 @@ Applications outside the Argo CD namespace: list their namespaces in `APPLICATIO
 - With Prometheus, anyone who can write series to the tenant the backend reads can change what the tab shows. Keep workload clusters from writing into it.
 - With Prometheus, the backend builds every query itself and narrows it to the VM IDs of the machines, and to whether their hosts are up.
 - Charts start when the ProxmoxMachine and its VM were created. Proxmox keeps history by VM ID, so older values can belong to an earlier VM with the same ID. From Prometheus they start at least five minutes after the ProxmoxMachine was created (up to two hours in the 7 day charts), and leave out every time and window in which the VM ID had another name.
+- Memory in use and pod requests come from inside the workload cluster, so whoever administers it can make them up. They are matched by the cluster label and the machine name, and shown only for machines whose VM passed the check above. Clusters in different namespaces with the same name share a label value unless `PROMETHEUS_CLUSTER_VALUES` separates them.
 - The cache holds what was read from Proxmox and Prometheus, never a response: every request is authorized and reads the ProxmoxMachine again. Failed reads are not kept. The log line of a request says how many reads it did not make itself (`cached_reads`).
 - TLS certificates are always verified and redirects are not followed. Proxmox needs `https`; Prometheus may use plain `http`, without a token.
 - At most 10 calls to Proxmox and 10 to Prometheus run at once per backend pod, and at most 5 of each for one user.
