@@ -81,13 +81,13 @@ func (h *Handler) History(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := HistoryView{Range: timeframe, Points: []Point{}}
-	v, vm := h.identify(r.Context(), obj, h.pve.FindVM)
+	v, vm := h.identify(r.Context(), obj, h.kept(r.Context()))
 	if vm == nil {
 		out.Error = v.Error
 		WriteJSON(w, out)
 		return
 	}
-	rows, err := h.pve.VMHistory(r.Context(), vm.res.Node, v.VMID, timeframe, proxmox.Average)
+	got, err := h.vmHistory(r.Context(), vm, v.VMID, timeframe, proxmox.Average)
 	if err != nil {
 		out.Error = pveError(err, v)
 		WriteJSON(w, out)
@@ -97,13 +97,13 @@ func (h *Handler) History(w http.ResponseWriter, r *http.Request) {
 	// are still useful without them.
 	var peaks []proxmox.Sample
 	if timeframe != "hour" {
-		peaks, err = h.pve.VMHistory(r.Context(), vm.res.Node, v.VMID, timeframe, proxmox.Max)
+		top, err := h.vmHistory(r.Context(), vm, v.VMID, timeframe, proxmox.Max)
+		peaks = top.rows
 		if err != nil {
 			slog.Warn("proxmox read of peaks failed", "namespace", ns, "name", name, "vmid", v.VMID, "error", err)
 		}
 	}
-	created := historyStart(obj, vm.cfg)
-	rows = since(rows, created)
+	rows := since(got.rows, historyStart(obj, got.cfg))
 	peaks = matching(rows, peaks)
 	out.Points, out.Stats = downsample(rows, peaks, maxPoints), summarize(rows, peaks)
 	WriteJSON(w, out)

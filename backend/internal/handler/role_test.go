@@ -33,7 +33,7 @@ func TestViewFillsRoleGroupAndAddresses(t *testing.T) {
 			if tc.addresses != nil {
 				obj.Object["status"].(map[string]any)["addresses"] = tc.addresses
 			}
-			v := (&Handler{}).view(context.Background(), obj, nil)
+			v := (&Handler{}).view(context.Background(), obj)
 			if v.ControlPlane != tc.controlPlane || v.Group != tc.group || !slices.Equal(v.Addresses, tc.want) {
 				t.Errorf("view = %+v", v)
 			}

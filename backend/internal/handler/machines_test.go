@@ -74,6 +74,7 @@ type fakePVE struct {
 	calls      []string
 	uuid       map[int]string
 	state      string // of every VM in the list, "running" when empty
+	configName string // the name in the configuration, none when empty
 	configErr  error
 	historyErr error
 	peaksErr   error
@@ -95,15 +96,6 @@ func (f *fakePVE) record(ctx context.Context, call string) {
 
 func (f *fakePVE) resource(vmid int) proxmox.Resource {
 	return proxmox.Resource{VMID: vmid, Type: "qemu", Node: "node2", Name: "worker", Pool: "k8s", Status: cmp.Or(f.state, "running"), Tags: "k8s;team-a"}
-}
-
-func (f *fakePVE) FindVM(ctx context.Context, vmid int) (*proxmox.Resource, error) {
-	f.record(ctx, "find")
-	if _, ok := f.uuid[vmid]; !ok {
-		return nil, proxmox.ErrNotFound
-	}
-	r := f.resource(vmid)
-	return &r, nil
 }
 
 func (f *fakePVE) VMs(ctx context.Context) ([]proxmox.Resource, error) {
@@ -128,7 +120,7 @@ func (f *fakePVE) VMConfig(ctx context.Context, node string, vmid int) (map[stri
 	if f.configErr != nil {
 		return nil, f.configErr
 	}
-	return map[string]any{"cores": float64(4), "sockets": float64(1), "smbios1": "uuid=" + f.uuid[vmid], "scsi0": "local-lvm:vm-1-disk-0,size=40G"}, nil
+	return map[string]any{"name": f.configName, "cores": float64(4), "sockets": float64(1), "smbios1": "uuid=" + f.uuid[vmid], "scsi0": "local-lvm:vm-1-disk-0,size=40G"}, nil
 }
 
 func (f *fakePVE) VMHistory(ctx context.Context, node string, _ int, timeframe, cf string) ([]proxmox.Sample, error) {
@@ -198,7 +190,7 @@ func TestMachineShowsVM(t *testing.T) {
 		t.Errorf("disks = %v", body["disks"])
 	}
 	// Status and config are read on the node Proxmox reports, not the stale one.
-	if strings.Join(pve.calls, ",") != "find,config node2,status node2" {
+	if strings.Join(pve.calls, ",") != "list,config node2,status node2" {
 		t.Errorf("calls = %v", pve.calls)
 	}
 }

@@ -18,7 +18,7 @@ Shows the [Proxmox VE](https://www.proxmox.com/) VM behind each [Cluster API](ht
 
 (Sample data.)
 
-- Live values, refreshed every 30 seconds while the tab is visible.
+- Live values, refreshed every 30 seconds while the tab is visible. The backend keeps what it read for `CACHE_TTL` (10 seconds by default), so several viewers of a cluster cost one read.
 - Read-only: `GET` requests to Proxmox with a `VM.Audit` token, or queries to Prometheus. No VM actions (start, stop, console).
 - The values above are what the Proxmox API gives. Prometheus can replace the API and gives fewer of them, see [Requirements](#requirements).
 - Users see only the VMs of namespaces their Application manages, see [Security](#security).
@@ -123,6 +123,7 @@ For Prometheus without the Proxmox API, skip steps 1 and 2, and in step 3 set `P
 | `PROMETHEUS_TOKEN_FILE` | off | File with a bearer token, read for every query. Needs `https` |
 | `PROMETHEUS_CA_FILE` | system roots | CA of Prometheus as a file |
 | `PROMETHEUS_PVE_SELECTOR` | off | Label matchers added to every query, such as `job="pve"` |
+| `CACHE_TTL` | `10s` | How long a read from Proxmox or Prometheus is used again, per pod. `0` turns it off. With the Proxmox API the view of a single machine is always read |
 | `APPLICATION_NAMESPACES` | `ARGOCD_NAMESPACE` | Where Applications are read from, comma-separated |
 | `ARGOCD_NAMESPACE` | own namespace | Set by the chart |
 | `CLUSTER_NAME`, `CLUSTER_SERVER` | off, set in the example | Refuse Applications whose destination matches neither. Without them, an Application on another cluster can read VMs of a namespace with the same name here. |
@@ -142,6 +143,7 @@ Applications outside the Argo CD namespace: list their namespaces in `APPLICATIO
 - With Prometheus, anyone who can write series to the tenant the backend reads can change what the tab shows. Keep workload clusters from writing into it.
 - With Prometheus, the backend builds every query itself and narrows it to the VM IDs of the machines, and to whether their hosts are up.
 - Charts start when the ProxmoxMachine and its VM were created. Proxmox keeps history by VM ID, so older values can belong to an earlier VM with the same ID. From Prometheus they start at least five minutes after the ProxmoxMachine was created (up to two hours in the 7 day charts), and leave out every time and window in which the VM ID had another name.
+- The cache holds what was read from Proxmox and Prometheus, never a response: every request is authorized and reads the ProxmoxMachine again. Failed reads are not kept. The log line of a request says how many reads it did not make itself (`cached_reads`).
 - TLS certificates are always verified and redirects are not followed. Proxmox needs `https`; Prometheus may use plain `http`, without a token.
 - At most 10 calls to Proxmox and 10 to Prometheus run at once per backend pod, and at most 5 of each for one user.
 

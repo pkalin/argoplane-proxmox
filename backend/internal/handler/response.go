@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/pkalin/argoplane-proxmox/backend/internal/cache"
 )
 
 // WriteJSON encodes data as JSON.
@@ -63,11 +65,13 @@ func Timed(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w}
+		ctx, cached := cache.Counting(r.Context())
+		r = r.WithContext(ctx)
 		next(rec, r)
 		q := r.URL.Query()
 		slog.Info("request done", "path", r.URL.Path, "namespace", q.Get("namespace"), "name", q.Get("name"),
 			"range", q.Get("range"), "duration_ms", time.Since(start).Milliseconds(),
-			"status", cmp.Or(rec.status, http.StatusOK), "cancelled", errors.Is(r.Context().Err(), context.Canceled))
+			"status", cmp.Or(rec.status, http.StatusOK), "cancelled", errors.Is(r.Context().Err(), context.Canceled), "cached_reads", cached())
 	}
 }
 
