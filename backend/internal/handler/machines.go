@@ -90,6 +90,12 @@ type MachineView struct {
 	MemoryUsed  int64          `json:"memoryUsedBytes,omitempty"`
 	Disks       []proxmox.Disk `json:"disks,omitempty"`
 
+	// Set when the data comes from Prometheus, which has no disk list but the
+	// size of the root disk, and knows the HA state.
+	Source        string `json:"source,omitempty"`
+	RootDiskBytes int64  `json:"rootDiskBytes,omitempty"`
+	HAState       string `json:"haState,omitempty"`
+
 	// Error is set when the VM could not be read; the fields above that came
 	// from Kubernetes are still filled.
 	Error string `json:"error,omitempty"`
@@ -101,13 +107,17 @@ type ClusterView struct {
 	Cluster   string        `json:"cluster"`
 	Machines  []MachineView `json:"machines"`
 	Truncated bool          `json:"truncated,omitempty"`
+	// Source is set when the data comes from Prometheus.
+	Source string `json:"source,omitempty"`
 }
 
-// Handler serves the Proxmox tab.
+// Handler serves the Proxmox tab. It reads VMs from pve, or from series when it
+// has no Proxmox API.
 type Handler struct {
-	kube dynamic.Interface
-	pve  VMReader
-	auth *Authorizer
+	kube   dynamic.Interface
+	pve    VMReader
+	series *seriesSource
+	auth   *Authorizer
 }
 
 // New returns a Handler.
@@ -134,6 +144,11 @@ func (h *Handler) Machine(w http.ResponseWriter, r *http.Request) {
 	auditLog(r, "proxmox.machine", ns, name)
 	obj, ok := h.machine(w, r, ns, name)
 	if !ok {
+		return
+	}
+	if h.series != nil {
+		views := h.series.views(r.Context(), []unstructured.Unstructured{*obj})
+		WriteJSON(w, views[0])
 		return
 	}
 	WriteJSON(w, h.view(r.Context(), obj, h.pve.FindVM))
@@ -169,8 +184,14 @@ func (h *Handler) Cluster(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	find := h.sharedFinder(ctx)
 	out := ClusterView{Namespace: ns, Cluster: name, Machines: make([]MachineView, len(items)), Truncated: truncated}
+	if h.series != nil {
+		out.Source = sourcePrometheus
+		out.Machines = h.series.views(ctx, items)
+		WriteJSON(w, out)
+		return
+	}
+	find := h.sharedFinder(ctx)
 	eachMachine(len(items), func(i int) {
 		if ctx.Err() != nil {
 			out.Machines[i] = kubeView(&items[i])
@@ -255,28 +276,39 @@ func kubeView(obj *unstructured.Unstructured) MachineView {
 	return v
 }
 
-// identify finds the VM behind a ProxmoxMachine. The VM ID comes from the object
-// in the API server, never from the browser, and the VM must carry the
-// machine's providerID UUID, so a reused VM ID never shows another VM. A
-// machine without that UUID is not looked up at all. Without a VM the view
-// carries the reason in Error, and nothing read from Proxmox.
-func (h *Handler) identify(ctx context.Context, obj *unstructured.Unstructured,
-	find func(context.Context, int) (*proxmox.Resource, error)) (MachineView, *identifiedVM) {
-	v := kubeView(obj)
+// claim reads what a ProxmoxMachine says about its VM: the VM ID, which comes
+// from the object in the API server and never from the browser, and the UUID of
+// its providerID. A machine without both is not looked up at all, and the view
+// carries the reason in Error.
+func claim(obj *unstructured.Unstructured) (v MachineView, uuid string, ok bool) {
+	v = kubeView(obj)
 	vmid, found, err := unstructured.NestedInt64(obj.Object, "spec", "virtualMachineID")
 	if err != nil || !found || vmid <= 0 {
 		v.Error = "the machine has no VM yet"
-		return v, nil
+		return v, "", false
 	}
 	v.VMID = int(vmid)
 	v.ProviderID, _, _ = unstructured.NestedString(obj.Object, "spec", "providerID")
 	v.ExpectedNode, _, _ = unstructured.NestedString(obj.Object, "status", "proxmoxNode")
-	want, ok := strings.CutPrefix(v.ProviderID, "proxmox://")
-	want = strings.ToLower(strings.TrimSpace(want))
-	if !ok || want == "" {
+	uuid, ok = strings.CutPrefix(v.ProviderID, "proxmox://")
+	uuid = strings.ToLower(strings.TrimSpace(uuid))
+	if !ok || uuid == "" {
 		// Without the UUID nothing proves the VM with this ID is this
-		// machine's, so Proxmox is not asked.
+		// machine's, so no source is asked.
 		v.Error = "the machine has no providerID yet"
+		return v, "", false
+	}
+	return v, uuid, true
+}
+
+// identify finds the VM behind a ProxmoxMachine in the Proxmox API. The VM must
+// carry the machine's providerID UUID, so a reused VM ID never shows another
+// VM. Without a VM the view carries the reason in Error, and nothing read from
+// Proxmox.
+func (h *Handler) identify(ctx context.Context, obj *unstructured.Unstructured,
+	find func(context.Context, int) (*proxmox.Resource, error)) (MachineView, *identifiedVM) {
+	v, want, ok := claim(obj)
+	if !ok {
 		return v, nil
 	}
 
@@ -338,9 +370,7 @@ func (h *Handler) row(ctx context.Context, obj *unstructured.Unstructured,
 func (v *MachineView) describe(vm *identifiedVM) {
 	res, cfg := vm.res, vm.cfg
 	v.Node, v.VMName, v.Pool, v.State = res.Node, res.Name, res.Pool, res.Status
-	if res.Tags != "" {
-		v.Tags = strings.FieldsFunc(res.Tags, func(r rune) bool { return r == ';' || r == ',' || r == ' ' })
-	}
+	v.Tags = splitTags(res.Tags)
 	v.Sockets = proxmox.Int(cfg, "sockets", 1)
 	v.Cores = proxmox.Int(cfg, "cores", 1)
 	v.CPUType = proxmox.String(cfg, "cpu")
@@ -351,6 +381,14 @@ func (v *MachineView) setLive(st *proxmox.Status) {
 	v.State, v.QMPStatus, v.Lock = st.Status, st.QMPStatus, st.Lock
 	v.UptimeSec, v.CPUs, v.CPUUsage = st.Uptime, int(st.CPUs), st.CPU
 	v.MemoryBytes, v.MemoryUsed = st.MaxMem, st.Mem
+}
+
+// splitTags splits the tags of a VM, nil when it has none.
+func splitTags(tags string) []string {
+	if tags == "" {
+		return nil
+	}
+	return strings.FieldsFunc(tags, func(r rune) bool { return r == ';' || r == ',' || r == ' ' })
 }
 
 // role reads whether a machine is a control plane machine and which group it
@@ -382,9 +420,6 @@ func addresses(obj *unstructured.Unstructured) []string {
 }
 
 func pveError(err error, v MachineView) string {
-	if errors.Is(err, errNoVMSource) {
-		return err.Error()
-	}
 	if errors.Is(err, proxmox.ErrNotFound) {
 		return "Proxmox shows no VM with this ID to the read-only token"
 	}

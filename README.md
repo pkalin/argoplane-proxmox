@@ -19,18 +19,50 @@ Shows the [Proxmox VE](https://www.proxmox.com/) VM behind each [Cluster API](ht
 (Sample data.)
 
 - Live values, refreshed every 30 seconds while the tab is visible.
-- Read-only: `GET` requests only, with a `VM.Audit` token. No VM actions (start, stop, console).
+- Read-only: `GET` requests to Proxmox with a `VM.Audit` token, or queries to Prometheus. No VM actions (start, stop, console).
+- The values above are what the Proxmox API gives. Prometheus can replace the API and gives fewer of them, see [Requirements](#requirements).
 - Users see only the VMs of namespaces their Application manages, see [Security](#security).
 
 ## Requirements
 
+Always needed:
+
 - ArgoPlane chart 1.9.0 or newer
-- The backend runs on the Cluster API management cluster and can reach the Proxmox API (8006)
+- The backend runs on the Cluster API management cluster
 - CAPMOX with `infrastructure.cluster.x-k8s.io/v1alpha2`
+- One source of VM data, the Proxmox API or Prometheus. The backend does not start without one.
+
+### Minimum: Proxmox API
+
+- The backend can reach the Proxmox API (8006)
+- A token with `VM.Audit` on every pool with Cluster API machines
+- The CA of the API certificate, if it is not a public one
+
+This gives everything under [Features](#features). A VM is shown only if its SMBIOS UUID matches the `providerID` of the machine.
+
+### Pro: Prometheus
+
+- Version 0.3.0 or newer of this extension
+- A Prometheus query API (Prometheus, Mimir or compatible) that the backend can reach. The ArgoPlane chart restricts only incoming traffic of the backend. If your cluster restricts egress too, allow the pods labelled `app.kubernetes.io/name: argoplane-proxmox-backend` to reach it, besides DNS and the Kubernetes API.
+- To run without the Proxmox API: [prometheus-pve-exporter](https://github.com/prometheus-pve/prometheus-pve-exporter) 3.8.0 or newer, with `PVEAuditor` on `/` for its user (and its token, if the token has separate privileges), its cluster collectors on (`status` and `resources`, on by default) and its series in that Prometheus.
+- The pve series of one Proxmox cluster only. If one Prometheus or tenant holds several, `PROMETHEUS_PVE_SELECTOR` is needed to pick one, for example `job="pve-a"`. The backend ignores `instance` and `job` so that a replaced exporter pod does not interrupt anything, which also means it cannot tell two Proxmox clusters apart by itself: VMs with the same ID, name and host name would be merged. The `cluster` label of these series says where the exporter runs, not which cluster a VM is in. Select by a label that survives a restart of the exporter, not by a pod address.
+
+Without `PROXMOX_URL`, VM data comes from the series of the exporter:
+
+| | |
+|---|---|
+| Shown | host, state, lock, HA state, tags, CPU, memory in use and assigned, uptime; charts of CPU, memory, network and disk |
+| In the backend's answer, not in the tab yet | size of the root disk |
+| Missing | disk list, sockets, cores, CPU type, pool, QMP status (a paused VM looks running), memory on the host and waiting times |
+| Weaker | identity check: the series have no SMBIOS UUID, so a VM is shown if `pve_guest_info` has its ID only under the name of the ProxmoxMachine and on one host |
+
+With `PROXMOX_URL` set, VM data comes from the API and Prometheus is not queried.
 
 Tested with Argo CD 3.6.7, ArgoPlane chart 1.9.0-rc.1, three Proxmox VE nodes, four workload clusters.
 
 ## Install
+
+For Prometheus without the Proxmox API, skip steps 1 and 2, and in step 3 set `PROMETHEUS_URL` instead of `PROXMOX_URL` and remove the three `PROXMOX_` entries of `extraEnv`.
 
 1. Create a Proxmox token. Do not reuse the CAPMOX token, it can delete VMs. Run the last two commands for every pool with Cluster API machines. Both are needed, because a token never has more rights than its user:
 
@@ -69,6 +101,9 @@ Tested with Argo CD 3.6.7, ArgoPlane chart 1.9.0-rc.1, three Proxmox VE nodes, f
 |---------|-------|
 | "Proxmox shows no VM with this ID to the read-only token" | The user or the token has no grant on the VM's pool, or the VM is gone |
 | "UUID differs from providerID" | Proxmox reused the VM ID for another VM |
+| "Prometheus has no VM with this ID" | The exporter does not see the VM, or `PROMETHEUS_PVE_SELECTOR` or `PROMETHEUS_ORG_ID` is wrong |
+| "Prometheus has several names for this VM ID", "shows this VM on several hosts" | Another Proxmox cluster has the same ID: set `PROMETHEUS_PVE_SELECTOR`. After a rename or migration that met an exporter restart it goes away within minutes |
+| "its name differs" | The VM with this ID has another name than the ProxmoxMachine |
 | "application deploys to a cluster this backend does not serve" | The Application's destination differs from `CLUSTER_NAME` and `CLUSTER_SERVER` |
 | New CA or token has no effect | Both are read at startup, restart the backend |
 | CA ConfigMap not found | Kustomize added a hash, set `disableNameSuffixHash: true` |
@@ -78,11 +113,16 @@ Tested with Argo CD 3.6.7, ArgoPlane chart 1.9.0-rc.1, three Proxmox VE nodes, f
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `PROXMOX_URL` | required | `https://host:8006`, no plain http |
-| `PROXMOX_TOKEN_ID` | required | `user@realm!name` |
-| `PROXMOX_TOKEN_SECRET` | required | |
+| `PROXMOX_URL` | off | `https://host:8006`, no plain http. Set this, `PROMETHEUS_URL` or both |
+| `PROXMOX_TOKEN_ID` | required with `PROXMOX_URL` | `user@realm!name`. A token without `PROXMOX_URL` is refused |
+| `PROXMOX_TOKEN_SECRET` | required with `PROXMOX_URL` | |
 | `PROXMOX_CA_PEM` | system roots | CA as PEM text |
 | `PROXMOX_CA_FILE` | system roots | CA as a file, mounted with `volumes` and `volumeMounts` of the extension in the chart. Set this or `PROXMOX_CA_PEM` |
+| `PROMETHEUS_URL` | off | Base of the query API, with its path prefix if it has one, such as `http://mimir-gateway.mimir.svc/prometheus` |
+| `PROMETHEUS_ORG_ID` | off | Sent as `X-Scope-OrgID`, the tenant in Mimir |
+| `PROMETHEUS_TOKEN_FILE` | off | File with a bearer token, read for every query. Needs `https` |
+| `PROMETHEUS_CA_FILE` | system roots | CA of Prometheus as a file |
+| `PROMETHEUS_PVE_SELECTOR` | off | Label matchers added to every query, such as `job="pve"` |
 | `APPLICATION_NAMESPACES` | `ARGOCD_NAMESPACE` | Where Applications are read from, comma-separated |
 | `ARGOCD_NAMESPACE` | own namespace | Set by the chart |
 | `CLUSTER_NAME`, `CLUSTER_SERVER` | off, set in the example | Refuse Applications whose destination matches neither. Without them, an Application on another cluster can read VMs of a namespace with the same name here. |
@@ -97,10 +137,13 @@ Applications outside the Argo CD namespace: list their namespaces in `APPLICATIO
 - The backend trusts the identity headers of Argo CD, so only `argocd-server` may reach it. The ArgoPlane chart restricts this with a NetworkPolicy (`networkPolicy.enabled`, on by default). It has no effect if your CNI does not enforce NetworkPolicies.
 - The requested namespace must be the destination of the calling Application or hold one of its synced resources, otherwise 403. As in ArgoPlane, access is per namespace: Applications that share one can see each other's machines there.
 - The VM ID comes from the ProxmoxMachine in the API server, never from the browser.
-- VM data is returned only if the VM's SMBIOS UUID matches `spec.providerID`.
-- Charts start when the ProxmoxMachine and its VM were created. Proxmox keeps history by VM ID, so older values can belong to an earlier VM with the same ID.
-- TLS is always verified and redirects are not followed.
-- At most 10 calls to Proxmox run at once per backend pod, and at most 5 of them for one user.
+- With the Proxmox API, VM data is returned only if the VM's SMBIOS UUID matches `spec.providerID`.
+- With Prometheus, the check is by VM ID and name, which is weaker: a VM that took over both the ID and the name of a machine passes it. A machine without `providerID` is not looked up.
+- With Prometheus, anyone who can write series to the tenant the backend reads can change what the tab shows. Keep workload clusters from writing into it.
+- With Prometheus, the backend builds every query itself and narrows it to the VM IDs of the machines, and to whether their hosts are up.
+- Charts start when the ProxmoxMachine and its VM were created. Proxmox keeps history by VM ID, so older values can belong to an earlier VM with the same ID. From Prometheus they start at least five minutes after the ProxmoxMachine was created (up to two hours in the 7 day charts), and leave out every time and window in which the VM ID had another name.
+- TLS certificates are always verified and redirects are not followed. Proxmox needs `https`; Prometheus may use plain `http`, without a token.
+- At most 10 calls to Proxmox and 10 to Prometheus run at once per backend pod, and at most 5 of each for one user.
 
 Images are signed with cosign and carry an SBOM and SLSA provenance:
 

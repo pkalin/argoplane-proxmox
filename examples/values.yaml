@@ -1,6 +1,8 @@
 # Values for the ArgoPlane Helm chart, 1.9.0 or newer, that install this extension.
 #
 # Create the token Secret and the CA ConfigMap first, steps 1 and 2 of "Install" in the README.
+# To read VMs from Prometheus instead of the Proxmox API, which needs 0.3.0 or newer, see "Requirements" there: set
+# PROMETHEUS_URL, and remove PROXMOX_URL and the three PROXMOX_ entries of extraEnv.
 extensions:
   proxmox:
     enabled: true
@@ -10,6 +12,9 @@ extensions:
     port: 8087
     env:
       PROXMOX_URL: "https://pve.example.com:8006"
+      # PROMETHEUS_URL: "http://mimir-gateway.mimir.svc/prometheus"
+      # PROMETHEUS_ORG_ID: "<tenant>"
+      # PROMETHEUS_PVE_SELECTOR: 'job="pve"'
       # Only serve Applications that deploy to the cluster this backend runs on.
       # Change these if Argo CD knows that cluster by another name or URL.
       CLUSTER_NAME: "in-cluster"

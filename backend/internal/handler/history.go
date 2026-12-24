@@ -52,10 +52,13 @@ type HistoryView struct {
 	// Stats covers the whole range, by the name of the value in Point.
 	Stats map[string]Stats `json:"stats,omitempty"`
 	Error string           `json:"error,omitempty"`
+	// Source is set when the data comes from Prometheus, which has no memory on
+	// the host and no waiting times.
+	Source string `json:"source,omitempty"`
 }
 
 // History handles GET /api/v1/machine/history?namespace=&name=&range= for a
-// ProxmoxMachine. The VM passes the same UUID check as in the machine view.
+// ProxmoxMachine. The VM passes the same check as in the machine view.
 func (h *Handler) History(w http.ResponseWriter, r *http.Request) {
 	r, cancel := withLimits(r)
 	defer cancel()
@@ -71,6 +74,10 @@ func (h *Handler) History(w http.ResponseWriter, r *http.Request) {
 	auditLog(r, "proxmox.history", ns, name)
 	obj, ok := h.machine(w, r, ns, name)
 	if !ok {
+		return
+	}
+	if h.series != nil {
+		WriteJSON(w, h.series.machineHistory(r.Context(), obj, timeframe))
 		return
 	}
 	out := HistoryView{Range: timeframe, Points: []Point{}}
