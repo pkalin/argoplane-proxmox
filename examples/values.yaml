@@ -8,7 +8,7 @@ extensions:
     enabled: true
     image:
       repository: ghcr.io/pkalin/argoplane-proxmox-backend
-      tag: "0.2.1"
+      tag: "0.3.0"
     port: 8087
     env:
       PROXMOX_URL: "https://pve.example.com:8006"
@@ -37,7 +37,7 @@ extensions:
     ui:
       image:
         repository: ghcr.io/pkalin/argoplane-proxmox-ui
-        tag: "0.2.1"
+        tag: "0.3.0"
     rbac:
       # Read Applications in the Argo CD namespace only (a Role, not a ClusterRole).
       namespacedRules:
