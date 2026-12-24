@@ -1,5 +1,5 @@
 import type { Status } from '@argoplane/shared';
-import type { GuestView, MachineView } from './types';
+import type { GuestView, MachineView, Source } from './types';
 
 export function vmStatus(m: MachineView): Status {
   if (m.error) return 'unknown';
@@ -14,7 +14,13 @@ export function vmStatus(m: MachineView): Status {
   }
 }
 
+export function sourceName(source?: Source): string {
+  return source === 'prometheus' ? 'Prometheus' : 'Proxmox';
+}
+
+// All disks of a VM, or only its root disk when Prometheus is the source.
 export function diskTotal(m: MachineView): number {
+  if (m.source === 'prometheus') return m.rootDiskBytes || 0;
   return (m.disks || []).reduce((sum, d) => sum + (d.sizeBytes || 0), 0);
 }
 

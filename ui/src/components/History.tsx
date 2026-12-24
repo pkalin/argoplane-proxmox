@@ -2,6 +2,7 @@ import * as React from 'react';
 import { EmptyState, Loading, SectionHeader, colors, fontSize, fonts, spacing } from '@argoplane/shared';
 import { fetchHistory } from '../api';
 import { RANGES, Stats } from '../history';
+import { sourceName } from '../overview';
 import { AppScope, HistoryPoint, HistoryRange, HistoryView } from '../types';
 import { useHistory } from '../useHistory';
 import { bytes } from './format';
@@ -25,9 +26,9 @@ const fraction = (percent: number | null) => (percent === null ? null : percent 
 const waited = (s?: Stats) => s && { avg: s.avg / 100, max: s.max / 100 };
 export const share = (v: number) => `${Number((v * 100).toFixed(1))}%`;
 
-export const HistoryCharts: React.FC<{ view: HistoryView }> = ({ view: { points, range, stats = {} } }) => {
+export const HistoryCharts: React.FC<{ view: HistoryView }> = ({ view: { points, range, source, stats = {} } }) => {
   const [hover, setHover] = React.useState<number | null>(null);
-  if (Object.keys(stats).length === 0) return <EmptyState message="Proxmox has no history for this machine yet" />;
+  if (Object.keys(stats).length === 0) return <EmptyState message={`${sourceName(source)} has no history for this machine yet`} />;
   const line = (key: Exclude<keyof HistoryPoint, 'time'>) => points.map((p) => p[key]);
   const shared = { times: points.map((p) => p.time), range, hover, onHover: setHover };
   const memory = Math.max(1024, ...points.map((p) => p.maxMem ?? 0));
@@ -42,7 +43,8 @@ export const HistoryCharts: React.FC<{ view: HistoryView }> = ({ view: { points,
         <LineChart {...shared} title={MEMORY_TITLE} format={size} floor={memory} binary
           series={[
             { label: 'assigned', color: colors.gray400, values: line('maxMem'), aid: true, dashed: true },
-            { label: 'on host', color: colors.blueText, values: line('memHost'), stats: stats.memHost },
+            // Only the Proxmox API has it.
+            ...(source === 'prometheus' ? [] : [{ label: 'on host', color: colors.blueText, values: line('memHost'), stats: stats.memHost }]),
             { label: 'used', color: colors.orange500, values: line('mem'), stats: stats.mem },
           ]} />
         <LineChart {...shared} title="Network" format={rate} floor={1024} binary

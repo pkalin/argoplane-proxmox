@@ -2,14 +2,14 @@ import * as React from 'react';
 import { EmptyState, Loading, SectionHeader, colors, fontSize, fonts, spacing } from '@argoplane/shared';
 import { fetchClusterHistory } from '../api';
 import { MachineLine, machineLines } from '../history';
-import { shortName } from '../overview';
+import { shortName, sourceName } from '../overview';
 import { AppScope, ClusterHistoryView, HistoryRange } from '../types';
 import { useHistory } from '../useHistory';
 import { MEMORY_TITLE, MemoryHint, RangePicker, chartGrid, share } from './History';
 import { LineChart } from './LineChart';
 import { Note } from './Note';
 
-// Costs two Proxmox calls per machine.
+// With the Proxmox API it costs two calls per machine.
 const REFRESH_INTERVAL = 5 * 60_000;
 
 const PALETTE = [
@@ -28,7 +28,7 @@ export const ClusterCharts: React.FC<FocusProps & { cluster: string; view: Clust
   const lines = React.useMemo(
     () => ({ cpu: machineLines(view.machines, 'cpu'), mem: machineLines(view.machines, 'mem') }), [view],
   );
-  if (lines.cpu.length + lines.mem.length === 0) return <EmptyState message="Proxmox has no history for these machines yet" />;
+  if (lines.cpu.length + lines.mem.length === 0) return <EmptyState message={`${sourceName(view.source)} has no history for these machines yet`} />;
   // A machine has the same color in both charts.
   const names = [...new Set([...lines.cpu, ...lines.mem].flatMap((l) => l.name || []))].sort();
   const series = (ls: MachineLine[]) => ls.map((l) => (l.name

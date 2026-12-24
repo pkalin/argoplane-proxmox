@@ -18,13 +18,14 @@ import {
 } from '@argoplane/shared';
 import { fetchMachine } from '../api';
 import { ExtensionProps, GuestView, MachineView } from '../types';
-import { diskTotal, guestText, movedFrom, shareOf, vmStatus } from '../overview';
+import { diskTotal, guestText, movedFrom, shareOf, sourceName, vmStatus } from '../overview';
 import { bytes, percent, stateLabel, uptime } from './format';
 import { CLUSTER, MACHINE, clusterOf, isPrevious, scopeKey } from '../nodeLink';
 import { History } from './History';
 import { usePolling } from '../usePolling';
 import { NodeLink } from './NodeLink';
 import { Note } from './Note';
+import { SourceHint } from './SourceHint';
 
 const REFRESH_INTERVAL = 30_000;
 
@@ -52,15 +53,22 @@ const Guest: React.FC<{ g: GuestView; cpus?: number; memoryBytes?: number }> = (
 
 export const MachineDetails: React.FC<{ m: MachineView; children?: React.ReactNode }> = ({ m, children }) => {
   const memPct = m.memoryBytes ? (m.memoryUsedBytes || 0) / m.memoryBytes : undefined;
+  const fromSeries = m.source === 'prometheus';
   return (
     <div>
       {m.error && <Note>{m.error}</Note>}
       {movedFrom(m) && (
         <Note>
-          The ProxmoxMachine records node {m.expectedNode}; Proxmox runs the VM on {m.node}.
+          The ProxmoxMachine records node {m.expectedNode}; {sourceName(m.source)} shows the VM on {m.node}.
         </Note>
       )}
       <SectionHeader title="VIRTUAL MACHINE" />
+      {fromSeries && (
+        <SourceHint>
+          From Prometheus (prometheus-pve-exporter), which has no disk list, pool, CPU layout or memory on the host. A
+          paused VM shows as running.
+        </SourceHint>
+      )}
       <MetaRow items={[
         { label: 'State', value: <StatusBadge status={vmStatus(m)} label={stateLabel(m)} /> },
         { label: 'VM ID', value: m.vmid ?? '-' },
@@ -68,7 +76,7 @@ export const MachineDetails: React.FC<{ m: MachineView; children?: React.ReactNo
         { label: 'Name', value: m.vmName || '-' },
         { label: 'Role', value: m.controlPlane ? 'control plane' : m.group || 'worker' },
         { label: 'IP', value: m.addresses?.join(', ') || '-' },
-        { label: 'Pool', value: m.pool || '-' },
+        fromSeries ? { label: 'HA', value: m.haState || '-' } : { label: 'Pool', value: m.pool || '-' },
         { label: 'Uptime', value: uptime(m.uptimeSeconds) },
       ]} />
       {m.tags && m.tags.length > 0 && (
@@ -84,25 +92,31 @@ export const MachineDetails: React.FC<{ m: MachineView; children?: React.ReactNo
             <MetricCard label="CPU used" value={percent(m.cpuUsage)} />
             <MetricCard label="Memory" value={bytes(m.memoryBytes)} />
             <MetricCard label="Memory used" value={bytes(m.memoryUsedBytes)} unit={percent(memPct)} />
-            <MetricCard label="Disks" value={bytes(diskTotal(m))} unit={`${(m.disks || []).length} disk(s)`} />
+            {fromSeries
+              ? <MetricCard label="Root disk" value={bytes(diskTotal(m))} />
+              : <MetricCard label="Disks" value={bytes(diskTotal(m))} unit={`${(m.disks || []).length} disk(s)`} />}
           </div>
           {memPct !== undefined && <ProgressBar percent={Math.min(100, memPct * 100)} />}
           {m.guest && <Guest g={m.guest} cpus={m.cpus} memoryBytes={m.memoryBytes} />}
           {children}
-          <SectionHeader title="DISKS" />
-          {(m.disks || []).length === 0 ? (
-            <EmptyState message="No disks in the VM config" />
-          ) : (
-            <DataTable columns={['Slot', 'Storage', 'Volume', 'Size']}>
-              {(m.disks || []).map((d) => (
-                <tr key={d.slot}>
-                  <Cell>{d.slot}</Cell>
-                  <Cell>{d.storage || '-'}</Cell>
-                  <Cell>{d.volume}</Cell>
-                  <Cell isLast>{bytes(d.sizeBytes)}</Cell>
-                </tr>
-              ))}
-            </DataTable>
+          {!fromSeries && (
+            <>
+              <SectionHeader title="DISKS" />
+              {(m.disks || []).length === 0 ? (
+                <EmptyState message="No disks in the VM config" />
+              ) : (
+                <DataTable columns={['Slot', 'Storage', 'Volume', 'Size']}>
+                  {(m.disks || []).map((d) => (
+                    <tr key={d.slot}>
+                      <Cell>{d.slot}</Cell>
+                      <Cell>{d.storage || '-'}</Cell>
+                      <Cell>{d.volume}</Cell>
+                      <Cell isLast>{bytes(d.sizeBytes)}</Cell>
+                    </tr>
+                  ))}
+                </DataTable>
+              )}
+            </>
           )}
         </>
       )}
