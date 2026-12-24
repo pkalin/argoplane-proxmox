@@ -17,6 +17,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 
+	"github.com/pkalin/argoplane-proxmox/backend/internal/limit"
 	"github.com/pkalin/argoplane-proxmox/backend/internal/proxmox"
 )
 
@@ -118,7 +119,7 @@ func New(kube dynamic.Interface, pve VMReader, auth *Authorizer) *Handler {
 // whose limit of Proxmox calls it counts against.
 func withLimits(r *http.Request) (*http.Request, context.CancelFunc) {
 	ctx, cancel := context.WithTimeout(r.Context(), RequestTimeout)
-	ctx = proxmox.WithUser(ctx, r.Header.Get("Argocd-Username"))
+	ctx = limit.WithUser(ctx, r.Header.Get("Argocd-Username"))
 	return r.WithContext(ctx), cancel
 }
 
@@ -381,6 +382,9 @@ func addresses(obj *unstructured.Unstructured) []string {
 }
 
 func pveError(err error, v MachineView) string {
+	if errors.Is(err, errNoVMSource) {
+		return err.Error()
+	}
 	if errors.Is(err, proxmox.ErrNotFound) {
 		return "Proxmox shows no VM with this ID to the read-only token"
 	}

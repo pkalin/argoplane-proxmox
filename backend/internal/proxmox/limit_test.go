@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/pkalin/argoplane-proxmox/backend/internal/limit"
 )
 
 // slowProxmox holds every call until free is called.
@@ -76,48 +78,48 @@ func (s *slowProxmox) wantDone(t *testing.T, n int) {
 			t.Fatal("a call did not end")
 		}
 	}
-	if len(s.limit.all) != 0 || len(s.limit.users) != 0 {
-		t.Errorf("%d shared slots and %d users left", len(s.limit.all), len(s.limit.users))
+	if !s.limit.Idle() {
+		t.Error("slots left taken")
 	}
 }
 
 func TestOneUserLeavesRoomForAnother(t *testing.T) {
 	s := newSlowProxmox(t)
-	alice, bob, carol := WithUser(t.Context(), "alice"), WithUser(t.Context(), "bob"), WithUser(t.Context(), "carol")
-	s.start(alice, maxUserCalls)
-	s.wantArrived(t, maxUserCalls)
+	alice, bob, carol := limit.WithUser(t.Context(), "alice"), limit.WithUser(t.Context(), "bob"), limit.WithUser(t.Context(), "carol")
+	s.start(alice, limit.MaxUserCalls)
+	s.wantArrived(t, limit.MaxUserCalls)
 	s.wantWaiting(t, alice)
 
-	s.start(bob, maxCalls-maxUserCalls)
-	s.wantArrived(t, maxCalls-maxUserCalls)
+	s.start(bob, limit.MaxCalls-limit.MaxUserCalls)
+	s.wantArrived(t, limit.MaxCalls-limit.MaxUserCalls)
 	s.wantWaiting(t, carol) // below her own limit, but all shared slots are taken
 
 	s.free()
-	s.wantDone(t, maxCalls)
+	s.wantDone(t, limit.MaxCalls)
 }
 
 func TestCallsWithoutUserShareOneLimit(t *testing.T) {
 	s := newSlowProxmox(t)
 	s.start(t.Context(), 3)
-	s.start(WithUser(t.Context(), ""), maxUserCalls-3)
-	s.wantArrived(t, maxUserCalls)
+	s.start(limit.WithUser(t.Context(), ""), limit.MaxUserCalls-3)
+	s.wantArrived(t, limit.MaxUserCalls)
 	s.wantWaiting(t, t.Context())
 	s.free()
-	s.wantDone(t, maxUserCalls)
+	s.wantDone(t, limit.MaxUserCalls)
 }
 
 func TestCancelledCallsFreeTheirSlots(t *testing.T) {
 	s := newSlowProxmox(t)
-	ctx, cancel := context.WithCancel(WithUser(t.Context(), "alice"))
-	s.start(ctx, maxUserCalls+3)
-	s.wantArrived(t, maxUserCalls)
+	ctx, cancel := context.WithCancel(limit.WithUser(t.Context(), "alice"))
+	s.start(ctx, limit.MaxUserCalls+3)
+	s.wantArrived(t, limit.MaxUserCalls)
 	cancel()
-	for range maxUserCalls + 3 {
+	for range limit.MaxUserCalls + 3 {
 		if err := <-s.errs; !errors.Is(err, context.Canceled) {
 			t.Errorf("cancelled call: %v", err)
 		}
 	}
 	s.free()
-	s.start(WithUser(t.Context(), "alice"), maxUserCalls)
-	s.wantDone(t, maxUserCalls)
+	s.start(limit.WithUser(t.Context(), "alice"), limit.MaxUserCalls)
+	s.wantDone(t, limit.MaxUserCalls)
 }
