@@ -14,6 +14,9 @@ export interface GuestView {
   error?: string;
 }
 
+// Set by the backend when the VM data comes from Prometheus, not the Proxmox API.
+export type Source = 'prometheus';
+
 export interface MachineView {
   namespace: string;
   name: string;
@@ -40,6 +43,10 @@ export interface MachineView {
   memoryUsedBytes?: number;
   disks?: Disk[];
   guest?: GuestView;
+  source?: Source;
+  // Only from Prometheus, which has no disk list but knows these.
+  rootDiskBytes?: number;
+  haState?: string;
   error?: string;
 }
 
@@ -48,6 +55,7 @@ export interface ClusterView {
   cluster: string;
   machines: MachineView[];
   truncated?: boolean;
+  source?: Source;
 }
 
 export type HistoryRange = 'hour' | 'day' | 'week';
@@ -76,6 +84,7 @@ export interface HistoryView {
   // Average and maximum over the whole range, by the name of the value.
   stats?: Partial<Record<keyof HistoryPoint, { avg: number; max: number }>>;
   error?: string;
+  source?: Source;
 }
 
 // Values belong to the times of the ClusterHistoryView and are fractions.
@@ -94,6 +103,7 @@ export interface ClusterHistoryView {
   times: number[];
   machines: MachineHistory[];
   truncated?: boolean;
+  source?: Source;
 }
 
 // A resource and the Application it is shown in.

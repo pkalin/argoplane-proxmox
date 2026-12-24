@@ -55,12 +55,12 @@ Prometheus adds what runs inside the VMs, and can replace the Proxmox API.
 - To run without the Proxmox API: [prometheus-pve-exporter](https://github.com/prometheus-pve/prometheus-pve-exporter) 3.8.0 or newer, with `PVEAuditor` on `/` for its user (and its token, if the token has separate privileges), its cluster collectors on (`status` and `resources`, on by default) and its series in that Prometheus.
 - The pve series of one Proxmox cluster only. If one Prometheus or tenant holds several, `PROMETHEUS_PVE_SELECTOR` is needed to pick one, for example `job="pve-a"`. The backend ignores `instance` and `job` so that a replaced exporter pod does not interrupt anything, which also means it cannot tell two Proxmox clusters apart by itself: VMs with the same ID, name and host name would be merged. The `cluster` label of these series says where the exporter runs, not which cluster a VM is in. Select by a label that survives a restart of the exporter, not by a pod address.
 
-Without `PROXMOX_URL`, VM data comes from the series of the exporter:
+Without `PROXMOX_URL`, VM data comes from the series of the exporter. The tab says so and leaves out what they cannot give:
 
 | | |
 |---|---|
 | Shown | host, state, lock, HA state, tags, CPU, memory in use and assigned, uptime; charts of CPU, memory, network and disk |
-| In the backend's answer, not in the tab yet | size of the root disk |
+| Shown instead of the disk list | size of the root disk |
 | Missing | disk list, sockets, cores, CPU type, pool, QMP status (a paused VM looks running), memory on the host and waiting times |
 | Weaker | identity check: the series have no SMBIOS UUID, so a VM is shown if `pve_guest_info` has its ID only under the name of the ProxmoxMachine and on one host |
 

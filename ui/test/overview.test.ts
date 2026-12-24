@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { byHost, guestText, shareOf, memoryShare, movedFrom, placement, shortName, sortMachines, summarize } from '../src/overview.ts';
+import { byHost, diskTotal, guestText, shareOf, sourceName, memoryShare, movedFrom, placement, shortName, sortMachines, summarize } from '../src/overview.ts';
 import type { MachineView } from '../src/types.ts';
 
 const vm = (name: string, node: string, extra: Partial<MachineView> = {}): MachineView => ({
@@ -65,4 +65,12 @@ test('a guest value without a series is unknown, not zero', () => {
   assert.deepEqual(guestText({}, size), { used: 'unknown', requestedMemory: 'unknown', requestedCpu: 'unknown' });
   assert.equal(shareOf(undefined, 8), undefined);
   assert.equal(shareOf(2, 8), 0.25);
+});
+
+test('from Prometheus only the root disk counts, and the source is named', () => {
+  const series: MachineView = { namespace: 'a', name: 'w', cpuUsage: 0, source: 'prometheus', rootDiskBytes: 40 };
+  assert.equal(diskTotal(series), 40);
+  assert.equal(summarize([series, { ...series, rootDiskBytes: undefined }]).diskBytes, 40);
+  assert.equal(sourceName(series.source), 'Prometheus');
+  assert.equal(sourceName(undefined), 'Proxmox');
 });
