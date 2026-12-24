@@ -2,6 +2,21 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.3.0] - 2026-12-24
+
+### Added
+
+- Prometheus as a source of VM data: without `PROXMOX_URL` the backend reads the series of prometheus-pve-exporter 3.8.0 or newer. There is no SMBIOS UUID in them, so a VM is matched by its ID and name, which is weaker. ([#28](https://github.com/pkalin/argoplane-proxmox/pull/28)), ([#29](https://github.com/pkalin/argoplane-proxmox/pull/29))
+- With `PROMETHEUS_URL` set, the memory each machine really uses (node_exporter) and what its pods request (kube-state-metrics) ([#31](https://github.com/pkalin/argoplane-proxmox/pull/31))
+- Reads from Proxmox and Prometheus are cached for 10 seconds, set with `CACHE_TTL`, so what the tab shows can be that much older ([#30](https://github.com/pkalin/argoplane-proxmox/pull/30))
+
+### Changed
+
+- `PROXMOX_URL` and the token are optional. One of the Proxmox API and Prometheus is required. ([#28](https://github.com/pkalin/argoplane-proxmox/pull/28))
+- The tab names its source and hides what the source cannot give ([#32](https://github.com/pkalin/argoplane-proxmox/pull/32))
+
+With the Proxmox API alone no new permission is needed in Proxmox or Kubernetes.
+
 ## [0.2.1] - 2026-12-23
 
 ### Added
@@ -59,6 +74,7 @@ First release.
 - `Cluster` tab: all machines of a cluster, each linked to its `ProxmoxMachine` ([#6](https://github.com/pkalin/argoplane-proxmox/pull/6), [#8](https://github.com/pkalin/argoplane-proxmox/pull/8))
 - Images for amd64 and arm64, signed with cosign, with SBOM and SLSA provenance
 
+[0.3.0]: https://github.com/pkalin/argoplane-proxmox/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/pkalin/argoplane-proxmox/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/pkalin/argoplane-proxmox/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/pkalin/argoplane-proxmox/releases/tag/v0.1.0
