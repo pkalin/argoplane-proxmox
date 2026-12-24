@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { byHost, memoryShare, movedFrom, placement, shortName, sortMachines, summarize } from '../src/overview.ts';
+import { byHost, guestText, shareOf, memoryShare, movedFrom, placement, shortName, sortMachines, summarize } from '../src/overview.ts';
 import type { MachineView } from '../src/types.ts';
 
 const vm = (name: string, node: string, extra: Partial<MachineView> = {}): MachineView => ({
@@ -57,4 +57,12 @@ test('the map keeps machines that could not be read', () => {
 test('a machine name loses only its own cluster in front', () => {
   assert.equal(shortName('demo', 'demo-md-0-x'), 'md-0-x');
   assert.equal(shortName('demo', 'demonstration-x'), 'demonstration-x');
+});
+
+test('a guest value without a series is unknown, not zero', () => {
+  const size = (n: number) => `${n} B`;
+  assert.deepEqual(guestText({ memoryUsedBytes: 5, cpuRequested: 0.345 }, size), { used: '5 B', requestedMemory: 'unknown', requestedCpu: '0.34' });
+  assert.deepEqual(guestText({}, size), { used: 'unknown', requestedMemory: 'unknown', requestedCpu: 'unknown' });
+  assert.equal(shareOf(undefined, 8), undefined);
+  assert.equal(shareOf(2, 8), 0.25);
 });

@@ -97,6 +97,9 @@ type MachineView struct {
 	RootDiskBytes int64  `json:"rootDiskBytes,omitempty"`
 	HAState       string `json:"haState,omitempty"`
 
+	// Guest is set when the backend has Prometheus and the VM was read.
+	Guest *GuestView `json:"guest,omitempty"`
+
 	// Error is set when the VM could not be read; the fields above that came
 	// from Kubernetes are still filled.
 	Error string `json:"error,omitempty"`
@@ -123,6 +126,8 @@ type Handler struct {
 	cache *cache.Cache
 	// lists numbers the reads of the VM list.
 	lists atomic.Int64
+	// guests is nil without Prometheus.
+	guests *guestSource
 }
 
 // New returns a Handler.
@@ -151,12 +156,15 @@ func (h *Handler) Machine(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	objs := []unstructured.Unstructured{*obj}
+	var views []MachineView
 	if h.series != nil {
-		views := h.series.views(r.Context(), []unstructured.Unstructured{*obj})
-		WriteJSON(w, views[0])
-		return
+		views = h.series.views(r.Context(), objs)
+	} else {
+		views = []MachineView{h.view(r.Context(), obj)}
 	}
-	WriteJSON(w, h.view(r.Context(), obj))
+	h.addGuests(r.Context(), objs, views)
+	WriteJSON(w, views[0])
 }
 
 // machine reads a ProxmoxMachine. On failure it has written the response.
@@ -193,6 +201,7 @@ func (h *Handler) Cluster(w http.ResponseWriter, r *http.Request) {
 	if h.series != nil {
 		out.Source = sourcePrometheus
 		out.Machines = h.series.views(ctx, items)
+		h.addGuests(ctx, items, out.Machines)
 		WriteJSON(w, out)
 		return
 	}
@@ -205,6 +214,7 @@ func (h *Handler) Cluster(w http.ResponseWriter, r *http.Request) {
 		}
 		out.Machines[i] = h.row(ctx, &items[i], reads)
 	})
+	h.addGuests(ctx, items, out.Machines)
 	WriteJSON(w, out)
 }
 

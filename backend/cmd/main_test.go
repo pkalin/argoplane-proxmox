@@ -134,3 +134,28 @@ func TestSources(t *testing.T) {
 		})
 	}
 }
+
+func TestGuestConfig(t *testing.T) {
+	t.Parallel()
+
+	ok := Config{PrometheusClusterLabel: "cluster", PrometheusNodeExporterLabel: "instance", PrometheusKubeStateLabel: "node",
+		PrometheusClusterValues: "team-a/ci=prod, team-b/ci=test"}
+	got, err := guestConfig(ok)
+	if err != nil || len(got.ClusterValues) != 2 || got.ClusterValues["team-a/ci"] != "prod" {
+		t.Fatalf("%v %v", got, err)
+	}
+	for name, change := range map[string]func(*Config){
+		"label":     func(c *Config) { c.PrometheusClusterLabel = `a="b"` },
+		"name":      func(c *Config) { c.PrometheusNodeExporterLabel = "__name__" },
+		"no value":  func(c *Config) { c.PrometheusClusterValues = "team-a/ci=" },
+		"namespace": func(c *Config) { c.PrometheusClusterValues = "ci=prod" },
+		"twice":     func(c *Config) { c.PrometheusClusterValues = "a/b=c,a/b=d" },
+		"one value": func(c *Config) { c.PrometheusClusterValues = "a/b=c,d/e=c" },
+	} {
+		cfg := ok
+		change(&cfg)
+		if _, err := guestConfig(cfg); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}

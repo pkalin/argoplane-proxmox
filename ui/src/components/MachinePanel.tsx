@@ -17,8 +17,8 @@ import {
   fontSize,
 } from '@argoplane/shared';
 import { fetchMachine } from '../api';
-import { ExtensionProps, MachineView } from '../types';
-import { diskTotal, movedFrom, vmStatus } from '../overview';
+import { ExtensionProps, GuestView, MachineView } from '../types';
+import { diskTotal, guestText, movedFrom, shareOf, vmStatus } from '../overview';
 import { bytes, percent, stateLabel, uptime } from './format';
 import { CLUSTER, MACHINE, clusterOf, isPrevious, scopeKey } from '../nodeLink';
 import { History } from './History';
@@ -27,6 +27,28 @@ import { NodeLink } from './NodeLink';
 import { Note } from './Note';
 
 const REFRESH_INTERVAL = 30_000;
+
+// What the node inside the VM reports, next to what the VM was given.
+const Guest: React.FC<{ g: GuestView; cpus?: number; memoryBytes?: number }> = ({ g, cpus, memoryBytes }) => {
+  const text = guestText(g, bytes);
+  const of = (part?: number, whole?: number) => {
+    const share = shareOf(part, whole);
+    return share === undefined ? undefined : `${percent(share)} of assigned`;
+  };
+  return (
+    <>
+      <SectionHeader title="INSIDE THE VM, FROM PROMETHEUS" />
+      {g.error && <Note error>{g.error}</Note>}
+      <div style={{ display: 'flex', gap: spacing[3], margin: `${spacing[3]}px 0`, flexWrap: 'wrap' }}>
+        <MetricCard label="Memory in use, without file cache" value={text.used} unit={of(g.memoryUsedBytes, memoryBytes)} />
+        <MetricCard label="Memory requested by pods"
+          value={text.requestedMemory}
+          unit={of(g.memoryRequestedBytes, memoryBytes)} />
+        <MetricCard label="CPU requested by pods" value={text.requestedCpu} unit={of(g.cpuRequested, cpus)} />
+      </div>
+    </>
+  );
+};
 
 export const MachineDetails: React.FC<{ m: MachineView; children?: React.ReactNode }> = ({ m, children }) => {
   const memPct = m.memoryBytes ? (m.memoryUsedBytes || 0) / m.memoryBytes : undefined;
@@ -65,6 +87,7 @@ export const MachineDetails: React.FC<{ m: MachineView; children?: React.ReactNo
             <MetricCard label="Disks" value={bytes(diskTotal(m))} unit={`${(m.disks || []).length} disk(s)`} />
           </div>
           {memPct !== undefined && <ProgressBar percent={Math.min(100, memPct * 100)} />}
+          {m.guest && <Guest g={m.guest} cpus={m.cpus} memoryBytes={m.memoryBytes} />}
           {children}
           <SectionHeader title="DISKS" />
           {(m.disks || []).length === 0 ? (
