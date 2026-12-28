@@ -118,10 +118,15 @@ export function shareOf(part?: number, whole?: number): number | undefined {
 // The guest values of a machine as text. A missing series is unknown, never zero.
 export function guestText(g: GuestView, size: (n: number) => string) {
   const memory = (n?: number) => (n === undefined ? 'unknown' : size(n));
+  const requestedMemory = memory(g.memoryRequestedBytes);
+  const requestedCpu = g.cpuRequested === undefined ? 'unknown' : String(Number(g.cpuRequested.toFixed(2)));
+  const noRequests = g.memoryRequestedBytes === undefined && g.cpuRequested === undefined;
   return {
     used: memory(g.memoryUsedBytes),
-    requestedMemory: memory(g.memoryRequestedBytes),
-    requestedCpu: g.cpuRequested === undefined ? 'unknown' : String(Number(g.cpuRequested.toFixed(2))),
+    requestedMemory,
+    requestedCpu,
+    // Both in one cell, with a single "unknown" when neither is known.
+    requests: noRequests ? 'unknown' : `${requestedMemory}, ${requestedCpu} CPU`,
   };
 }
 

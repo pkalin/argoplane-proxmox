@@ -121,11 +121,11 @@ const Panel: React.FC<ExtensionProps> = ({ resource, tree, application }) => {
                   <Cell>{m.guest
                     ? <Meter fraction={shareOf(m.guest.memoryUsedBytes, m.memoryBytes)}>{guestText(m.guest, bytes).used}</Meter>
                     : '-'}</Cell>
-                  <Cell>{m.guest ? `${guestText(m.guest, bytes).requestedMemory}, ${guestText(m.guest, bytes).requestedCpu} CPU` : '-'}</Cell>
+                  <Cell>{m.guest ? guestText(m.guest, bytes).requests : '-'}</Cell>
                 </>
               )}
               <Cell>{m.error ? '-' : bytes(diskTotal(m))}</Cell>
-              <Cell isLast>{m.error ? m.error : uptime(m.uptimeSeconds)}</Cell>
+              <Cell>{m.error ? m.error : uptime(m.uptimeSeconds)}</Cell>
             </tr>
           ))}
         </DataTable>

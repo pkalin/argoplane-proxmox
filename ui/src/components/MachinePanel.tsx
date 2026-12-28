@@ -111,7 +111,7 @@ export const MachineDetails: React.FC<{ m: MachineView; children?: React.ReactNo
                       <Cell>{d.slot}</Cell>
                       <Cell>{d.storage || '-'}</Cell>
                       <Cell>{d.volume}</Cell>
-                      <Cell isLast>{bytes(d.sizeBytes)}</Cell>
+                      <Cell>{bytes(d.sizeBytes)}</Cell>
                     </tr>
                   ))}
                 </DataTable>
