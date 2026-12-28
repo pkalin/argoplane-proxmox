@@ -115,6 +115,7 @@ For Prometheus without the Proxmox API, skip steps 1 and 2, and in step 3 set `P
 | "Prometheus has several names for this VM ID", "shows this VM on several hosts" | Another Proxmox cluster has the same ID: set `PROMETHEUS_PVE_SELECTOR`. After a rename or migration that met an exporter restart it goes away within minutes |
 | "its name differs" | The VM with this ID has another name than the ProxmoxMachine |
 | Memory in use or requests "unknown" | The series is missing: check the `cluster` and node labels, the allowlist of kube-state-metrics and `PROMETHEUS_ORG_ID` |
+| "gives the name of this cluster to another one" | `PROMETHEUS_CLUSTER_VALUES` lists this name as the value of another Cluster. Correct that entry, or add one for this Cluster with its own value |
 | "application deploys to a cluster this backend does not serve" | The Application's destination differs from `CLUSTER_NAME` and `CLUSTER_SERVER` |
 | New CA or token has no effect | Both are read at startup, restart the backend |
 | CA ConfigMap not found | Kustomize added a hash, set `disableNameSuffixHash: true` |
