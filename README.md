@@ -84,6 +84,8 @@ For Prometheus without the Proxmox API, skip steps 1 and 2, and in step 3 set `P
    pveum acl modify /pool/<pool> --roles ArgoPlaneVMAudit --tokens 'argoplane@pve!argoplane'
    ```
 
+   Proxmox returns the name of a VM's pool only with `Pool.Audit`. To see it in the `ProxmoxMachine` tab, create the role with `--privs VM.Audit,Pool.Audit`. Everything else works without it.
+
 2. Create the Secret and the CA ConfigMap (skip the CA if the certificate comes from a public one):
 
    ```bash
@@ -110,6 +112,7 @@ For Prometheus without the Proxmox API, skip steps 1 and 2, and in step 3 set `P
 | Problem | Cause |
 |---------|-------|
 | "Proxmox shows no VM with this ID to the read-only token" | The user or the token has no grant on the VM's pool, or the VM is gone |
+| Pool shows "-" | The VM is in no pool, or the role has no `Pool.Audit`, see step 1 of [Install](#install) |
 | "UUID differs from providerID" | Proxmox reused the VM ID for another VM |
 | "Prometheus has no VM with this ID" | The exporter does not see the VM, or `PROMETHEUS_PVE_SELECTOR` or `PROMETHEUS_ORG_ID` is wrong |
 | "Prometheus has several names for this VM ID", "shows this VM on several hosts" | Another Proxmox cluster has the same ID: set `PROMETHEUS_PVE_SELECTOR`. After a rename or migration that met an exporter restart it goes away within minutes |
