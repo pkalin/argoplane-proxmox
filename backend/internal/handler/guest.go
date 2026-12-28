@@ -64,6 +64,10 @@ func (h *Handler) UseGuests(prom Querier, cfg GuestConfig) {
 	h.guests = &guestSource{prom: prom, cfg: cfg}
 }
 
+// valueTaken is shown for a cluster whose name is the label value of another one.
+// It does not name the other cluster, which the user may not be allowed to see.
+const valueTaken = "PROMETHEUS_CLUSTER_VALUES gives the name of this cluster to another one, so nothing is read for it"
+
 const (
 	memTotal     = "node_memory_MemTotal_bytes"
 	memAvailable = "node_memory_MemAvailable_bytes"
@@ -95,6 +99,9 @@ func (h *Handler) addGuests(ctx context.Context, objs []unstructured.Unstructure
 	if !ok {
 		slog.Warn("cluster name is the label value of another cluster; add it to PROMETHEUS_CLUSTER_VALUES",
 			"namespace", namespace, "cluster", cluster)
+		for _, v := range found {
+			v.Guest.Error = valueTaken
+		}
 		return
 	}
 	h.guests.read(ctx, value, names, found)

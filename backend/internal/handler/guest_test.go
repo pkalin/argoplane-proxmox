@@ -137,6 +137,18 @@ func TestGuestClusterValues(t *testing.T) {
 		t.Errorf("queries %q", f.queries)
 	}
 
+	// The name of this cluster is the value of another one: nothing is read, and
+	// the answer says why without naming the other cluster.
+	cfg.ClusterValues = map[string]string{"team-a/other": "ci"}
+	f.queries = nil
+	useGuests(h, f, cfg)
+	_, body := do(t, h.Machine, workerA, "argocd:team-a")
+	guest, _ := body["guest"].(map[string]any)
+	if guest["error"] != valueTaken || len(guest) != 1 || len(f.queries) != 0 {
+		t.Errorf("guest %v, queries %q", body["guest"], f.queries)
+	}
+	cfg.ClusterValues = map[string]string{"team-a/ci": `prod"}`}
+
 	for _, tc := range []struct {
 		namespace, name, want string
 		ok                    bool
