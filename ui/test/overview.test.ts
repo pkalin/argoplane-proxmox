@@ -61,8 +61,9 @@ test('a machine name loses only its own cluster in front', () => {
 
 test('a guest value without a series is unknown, not zero', () => {
   const size = (n: number) => `${n} B`;
-  assert.deepEqual(guestText({ memoryUsedBytes: 5, cpuRequested: 0.345 }, size), { used: '5 B', requestedMemory: 'unknown', requestedCpu: '0.34' });
-  assert.deepEqual(guestText({}, size), { used: 'unknown', requestedMemory: 'unknown', requestedCpu: 'unknown' });
+  assert.deepEqual(guestText({ memoryUsedBytes: 5, cpuRequested: 0.345 }, size), { used: '5 B', requestedMemory: 'unknown', requestedCpu: '0.34', requests: 'unknown, 0.34 CPU' });
+  assert.deepEqual(guestText({}, size), { used: 'unknown', requestedMemory: 'unknown', requestedCpu: 'unknown', requests: 'unknown' });
+  assert.equal(guestText({ memoryRequestedBytes: 7, cpuRequested: 2 }, size).requests, '7 B, 2 CPU');
   assert.equal(shareOf(undefined, 8), undefined);
   assert.equal(shareOf(2, 8), 0.25);
 });

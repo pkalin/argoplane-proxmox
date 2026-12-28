@@ -37,7 +37,7 @@ const Guest: React.FC<{ g: GuestView; cpus?: number; memoryBytes?: number }> = (
     return share === undefined ? undefined : `${percent(share)} of assigned`;
   };
   return (
-    <>
+    <div style={{ marginTop: spacing[5] }}>
       <SectionHeader title="INSIDE THE VM, FROM PROMETHEUS" />
       {g.error && <Note error>{g.error}</Note>}
       <div style={{ display: 'flex', gap: spacing[3], margin: `${spacing[3]}px 0`, flexWrap: 'wrap' }}>
@@ -47,7 +47,7 @@ const Guest: React.FC<{ g: GuestView; cpus?: number; memoryBytes?: number }> = (
           unit={of(g.memoryRequestedBytes, memoryBytes)} />
         <MetricCard label="CPU requested by pods" value={text.requestedCpu} unit={of(g.cpuRequested, cpus)} />
       </div>
-    </>
+    </div>
   );
 };
 
@@ -111,7 +111,7 @@ export const MachineDetails: React.FC<{ m: MachineView; children?: React.ReactNo
                       <Cell>{d.slot}</Cell>
                       <Cell>{d.storage || '-'}</Cell>
                       <Cell>{d.volume}</Cell>
-                      <Cell isLast>{bytes(d.sizeBytes)}</Cell>
+                      <Cell>{bytes(d.sizeBytes)}</Cell>
                     </tr>
                   ))}
                 </DataTable>
