@@ -2,18 +2,23 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
-## [0.3.0] - 2026-12-24
+## [0.3.0] - 2026-12-28
 
 ### Added
 
 - Prometheus as a source of VM data: without `PROXMOX_URL` the backend reads the series of prometheus-pve-exporter 3.8.0 or newer. There is no SMBIOS UUID in them, so a VM is matched by its ID and name, which is weaker. ([#28](https://github.com/pkalin/argoplane-proxmox/pull/28)), ([#29](https://github.com/pkalin/argoplane-proxmox/pull/29))
-- With `PROMETHEUS_URL` set, the memory each machine really uses (node_exporter) and what its pods request (kube-state-metrics) ([#31](https://github.com/pkalin/argoplane-proxmox/pull/31))
+- With `PROMETHEUS_URL` set, the memory each machine really uses (node_exporter) and what its pods request (kube-state-metrics). If `PROMETHEUS_CLUSTER_VALUES` gives the name of a cluster to another one, the tab says so. ([#31](https://github.com/pkalin/argoplane-proxmox/pull/31)), ([#38](https://github.com/pkalin/argoplane-proxmox/pull/38))
 - Reads from Proxmox and Prometheus are cached for 10 seconds, set with `CACHE_TTL`, so what the tab shows can be that much older ([#30](https://github.com/pkalin/argoplane-proxmox/pull/30))
 
 ### Changed
 
 - `PROXMOX_URL` and the token are optional. One of the Proxmox API and Prometheus is required. ([#28](https://github.com/pkalin/argoplane-proxmox/pull/28))
 - The tab names its source and hides what the source cannot give ([#32](https://github.com/pkalin/argoplane-proxmox/pull/32))
+
+### Fixed
+
+- The line under each row of a table reaches the last column ([#37](https://github.com/pkalin/argoplane-proxmox/pull/37))
+- The README names `Pool.Audit` as the right Proxmox needs to return the pool of a VM. It is optional: without it the tab shows "-". ([#39](https://github.com/pkalin/argoplane-proxmox/pull/39))
 
 With the Proxmox API alone no new permission is needed in Proxmox or Kubernetes.
 
